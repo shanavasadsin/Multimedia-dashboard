@@ -1,0 +1,380 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const {default:worker}=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync('dist/server/index.js','utf8')).toString('base64'));
+let row=null,files=new Map(),chatRows=[];
+const env={
+ DESIGN_HUB_OWNER_EMAIL:'owner@example.com',
+ DB:{prepare(sql){
+  return {
+   first:async()=>row,
+   bind(...args){return {first:async()=>sql.includes('FROM chat_messages WHERE id')?chatRows.find(r=>r.id===args[0])||null:row,all:async()=>({results:chatRows.filter(r=>r.thread===args[0]&&(args.length===1||r.id<args[1])).sort((a,b)=>b.id-a.id).slice(0,61)}),run:async()=>{
+    if(sql.startsWith('INSERT INTO chat_messages')){let [thread,sender_key,sender_name,body,file,created]=args,record={id:chatRows.length+1,thread,sender_key,sender_name,body,file,created};chatRows.push(record);return {meta:{changes:1,last_row_id:record.id}}}
+    if(sql.startsWith('INSERT')){if(!row)row={revision:0,data:args[0]};return {meta:{changes:1}}}
+    if(sql.startsWith('UPDATE')&&row.revision===args[1]){row={revision:row.revision+1,data:args[0]};return {meta:{changes:1}}}
+    return {meta:{changes:0}};
+   }}}
+  }
+ }},
+ BUCKET:{async put(k,b){files.set(k,new Uint8Array(await new Response(b).arrayBuffer()))},async get(k,opts){if(!files.has(k))return null;let b=files.get(k);return {body:opts?.range?b.slice(opts.range.offset,opts.range.offset+opts.range.length):b}},async delete(k){files.delete(k)}}
+};
+const who='owner@example.com',a='arun@example.com',b='anjali@example.com',lead='lead@example.com';
+const testOrigin='https://test.example';
+function req(email,path='/api/state',method='GET',body,content){let headers={};if(email)Object.assign(headers,{'oai-authenticated-user-id':'id-'+email,'oai-authenticated-user-email':email});if(method==='POST')headers.Origin=testOrigin;if(content)headers['Content-Type']=content;return new Request(testOrigin+path,{method,headers,body})}
+async function api(email,path,method,body,content){let r=await worker.fetch(req(email,path,method,body,content),env);return {status:r.status,data:await r.json()}}
+async function act(email,kind,data,revision,file){let body,content;if(file){body=new FormData();body.append('action',JSON.stringify({kind,data,revision}));for(const f of Array.isArray(file)?file:[file])body.append('file',f)}else{body=JSON.stringify({kind,data,revision});content='application/json'}return api(email,'/api/action','POST',body,content)}
+let s=await api(who);assert.equal(s.status,200);assert.equal(s.data.db.tasks.length,12);assert.equal(s.data.db.teams.length,6);assert.equal(s.data.db.teams.filter(t=>t.department==='video').length,3);
+// Simulate existing live data saved before the rename and status simplification.
+let legacy=JSON.parse(row.data);legacy.teams[1].name='Team Ads';legacy.teams[2].name='Academic Works';legacy.tasks[2].status='In Progress';legacy.tasks[3].status='Review';row.data=JSON.stringify(legacy);
+s=await api(who);assert.deepEqual(s.data.db.teams.slice(0,3).map(t=>t.name),['Learners Studio','Brand Studio','Ad Studio']);assert.deepEqual(s.data.db.teams.slice(3,6).map(t=>t.name),['Learners Studio','Brand Studio','Ad Studio']);assert.equal(s.data.db.tasks.filter(t=>t.status==='Pending').length,8);assert.equal(s.data.db.tasks.filter(t=>t.status==='Completed').length,4);assert.equal(s.data.db.people.length,5);assert.equal(s.data.db.tasks[2].emp,legacy.tasks[2].emp);
+assert.equal((await api(a)).status,403);assert.equal((await api(null)).status,401);
+s=await act(who,'person',{id:1,name:'Arun',team:1,email:a},s.data.revision);assert.equal(s.status,200);
+s=await act(who,'person',{id:3,name:'Anjali',team:2,email:b},s.data.revision);assert.equal(s.status,200);
+s=await act(who,'leads',{leads:[{id:1,name:'Team lead',email:lead}]},s.data.revision);assert.equal(s.status,200);
+let sa=await api(a),sb=await api(b),sl=await api(lead);
+assert.equal(sa.data.role,'emp:1');assert.equal(sa.data.db.tasks.length,2);assert.equal(sb.data.db.tasks.length,2);assert.equal(sl.data.db.tasks.length,4);assert(!JSON.stringify(sa.data).includes(b));assert.equal((await act(a,'status',{id:5,status:'Completed'},sa.data.revision)).status,404);assert.equal((await act(a,'assign',{emp:1,title:'test',priority:'High'},sa.data.revision)).status,403);
+let work=await act(lead,'assign',{emp:1,title:'New poster',date:'2026-12-23',priority:'High',special:true},sl.data.revision);assert.equal(work.status,200);let id=work.data.db.tasks.find(x=>x.title==='New poster').id;
+const workChat=(email,workId)=>api(email,'/api/chat?department=design&work='+workId);
+let route=await workChat(a,id);assert.equal(route.status,200);assert.equal(route.data.contacts.length,1);assert.equal(route.data.contacts[0].name,'Team lead');assert.equal(route.data.mention,'Regarding work: New poster (#'+id+')');
+assert.equal((await workChat(b,id)).status,404);assert.equal((await workChat(who,id)).status,404);
+env.DESIGN_HUB_ADDITIONAL_ADMIN_EMAILS='alternate@example.com';
+let oldRoute=await workChat(a,1);assert.equal(oldRoute.data.contacts.length,2);
+let altAssignment=await act('alternate@example.com','assign',{emp:1,title:'Alternate assignment',workDate:'2026-12-23',priority:'Medium'},work.data.revision);assert.equal(altAssignment.status,200);
+let altId=altAssignment.data.db.tasks.find(t=>t.title==='Alternate assignment').id;let altRoute=await workChat(a,altId);assert.equal(altRoute.data.contacts.length,1);assert.equal(altRoute.data.contacts[0].name,'Team Leader (alternate account)');
+let removeAlt=await act(who,'delete',{id:altId},altAssignment.data.revision);assert.equal(removeAlt.status,200);work=removeAlt;delete env.DESIGN_HUB_ADDITIONAL_ADMIN_EMAILS;
+console.log('PASS: Exact assigner route, legacy ambiguous account choice, and authorization.');
+assert.equal((await act(lead,'assign',{emp:3,title:'No',priority:'High'},work.data.revision)).status,403);
+sa=await api(a);assert(sa.data.db.tasks.some(x=>x.id===id));
+assert.equal(sa.data.db.tasks.filter(t=>t.unseen===true).length,1);
+assert.equal((await api(a)).data.db.tasks.filter(t=>t.unseen===true).length,1);
+assert.equal((await act(b,'seen',{id},sa.data.revision)).status,404);
+assert.equal((await act(who,'seen',{id},sa.data.revision)).status,403);
+assert.equal((await act(lead,'seen',{id},sa.data.revision)).status,403);
+sa=await act(a,'seen',{id},sa.data.revision);assert.equal(sa.status,200);
+assert.equal(sa.data.db.tasks.find(t=>t.id===id).unseen,false);
+assert.equal(sa.data.db.tasks.find(t=>t.id===id).status,'Pending');
+assert.equal((await api(a)).data.db.tasks.filter(t=>t.unseen===true).length,0);
+console.log('PASS: Only the assigned employee clears unread work, persisted across reloads without changing work status.');
+let statusChange=await act(a,'status',{id,status:'Completed'},sa.data.revision);assert.equal(statusChange.status,200);assert.equal(statusChange.data.db.tasks.find(t=>t.id===id).status,'Completed');assert(statusChange.data.db.tasks.find(t=>t.id===id).history.at(-1).text.includes('Arun'));assert.equal((await act(b,'status',{id,status:'Pending'},statusChange.data.revision)).status,404);
+statusChange=await act(lead,'status',{id,status:'Pending'},statusChange.data.revision);assert.equal(statusChange.status,200);assert.equal(statusChange.data.db.tasks.find(t=>t.id===id).status,'Pending');sa=await api(a);assert.equal((await act(a,'status',{id,status:'In Progress'},sa.data.revision)).status,400);
+let upload=await act(a,'submit',{id,notes:'done'},sa.data.revision,new File(['hello'],'art.png',{type:'image/png'}));assert.equal(upload.status,200);assert.equal(upload.data.db.tasks.find(x=>x.id===id).status,'Completed');
+assert.equal((await act(a,'approve',{id},upload.data.revision)).status,403);
+let uploadedToggle=await act(a,'status',{id,status:'Completed'},upload.data.revision);assert.equal(uploadedToggle.status,200);assert.equal(uploadedToggle.data.db.tasks.find(t=>t.id===id).status,'Completed');assert.equal(uploadedToggle.data.db.tasks.find(t=>t.id===id).submission.state,'Awaiting review');
+let ownerToggle=await act(who,'status',{id,status:'Pending'},uploadedToggle.data.revision);assert.equal(ownerToggle.status,200);assert.equal(ownerToggle.data.db.tasks.find(t=>t.id===id).status,'Pending');assert(ownerToggle.data.db.tasks.find(t=>t.id===id).submission.fileId);
+
+let unauthorized=await worker.fetch(req(b,'/api/file?id='+id+'&kind=submission'),env);assert.equal(unauthorized.status,404);
+let dl=await worker.fetch(req(who,'/api/file?id='+id+'&kind=submission'),env);assert.equal(dl.status,200);assert.equal(await dl.text(),'hello');assert(dl.headers.get('Content-Disposition').includes('art.png'));
+s=await api(who);s=await act(who,'changes',{id,feedback:'Adjust color'},s.data.revision);assert.equal(s.status,200);assert.equal(s.data.db.tasks.find(t=>t.id===id).status,'Pending');
+sa=await api(a);upload=await act(a,'submit',{id,notes:'fixed'},sa.data.revision,new File(['new'],'art-v2.png',{type:'image/png'}));assert.equal(upload.status,200);assert.equal(files.size,1);
+s=await api(who);s=await act(who,'approve',{id},s.data.revision);assert.equal(s.status,200);assert.equal(s.data.db.tasks.find(x=>x.id===id).status,'Completed');
+let mgr=await act(who,'submit',{id:1,notes:'Uploaded on behalf'},s.data.revision,new File(['manager file'],'manager.png',{type:'image/png'}));assert.equal(mgr.status,200);assert.equal(mgr.data.db.tasks.find(t=>t.id===1).status,'Completed');let managerSubmission=mgr.data.db.tasks.find(t=>t.id===1).submission;assert.equal(managerSubmission.author,'Arun');assert.equal(managerSubmission.uploadedBy,'Team Leader');assert.equal(managerSubmission.state,'Awaiting review');
+let denied=await act(lead,'submit',{id:5,notes:'Other team'},mgr.data.revision,new File(['bad'],'other.png'));assert.equal(denied.status,404);
+let leadUpload=await act(lead,'submit',{id:2,notes:'Incharge submission'},mgr.data.revision,new File(['lead'],'lead.png'));assert.equal(leadUpload.status,200);assert.equal(leadUpload.data.db.tasks.find(t=>t.id===2).submission.uploadedBy,'Team lead');
+s=await api(who);
+assert.equal((await act(who,'clearSamples',{},0)).status,409);s=await act(who,'clearSamples',{},s.data.revision);assert.equal(s.status,200);assert.equal(s.data.db.tasks.length,1);
+assert.equal((await worker.fetch(req(a,'/employee/'),env)).status,200);assert.equal((await worker.fetch(req(a,'/employee/app.js'),env)).status,200);assert.equal((await worker.fetch(req(a,'/trial/'),env)).status,403);assert.equal((await worker.fetch(req(who,'/trial/'),env)).status,200);
+s=await api(who);let videoEmail='editor@example.com',videoLead='videolead@example.com';
+s=await act(who,'person',{name:'Video editor',team:4,email:videoEmail},s.data.revision);assert.equal(s.status,200);
+let editor=s.data.db.people.find(p=>p.email===videoEmail);
+s=await act(who,'leads',{leads:[{id:4,name:'Video lead',email:videoLead}]},s.data.revision);assert.equal(s.status,200);
+let vs=await api(videoLead);assert.equal(vs.data.db.teams[0].department,'video');assert.equal(vs.data.db.people.length,1);assert.equal(vs.data.db.tasks.length,0);
+vs=await act(videoLead,'assign',{emp:editor.id,title:'Video edit',date:'2026-12-24',priority:'High'},vs.data.revision);assert.equal(vs.status,200);let vid=vs.data.db.tasks[0].id;
+let ds=await api(lead);assert(!ds.data.db.tasks.some(t=>t.id===vid));assert.equal((await act(lead,'assign',{emp:editor.id,title:'Cross-department',priority:'High'},ds.data.revision)).status,403);
+let ve=await api(videoEmail);assert.equal(ve.data.db.teams[0].department,'video');assert.equal(ve.data.db.tasks.length,1);
+ve=await act(videoEmail,'submit',{id:vid},ve.data.revision,new File(['123456789'],'clip.mp4',{type:'video/mp4'}));assert.equal(ve.status,200);
+let headers={'oai-authenticated-user-id':'id-'+who,'oai-authenticated-user-email':who,Range:'bytes=2-5'};
+let preview=await worker.fetch(new Request(testOrigin+'/api/file?id='+vid+'&kind=submission&preview=1',{headers}),env);assert.equal(preview.status,206);assert.equal(preview.headers.get('Content-Type'),'video/mp4');assert.equal(preview.headers.get('Content-Range'),'bytes 2-5/9');assert.equal(await preview.text(),'3456');
+assert.equal((await worker.fetch(req(a,'/api/file?id='+vid+'&kind=submission'),env)).status,404);
+s=await api(who);assert(s.data.db.tasks.some(t=>t.id===id)&&s.data.db.tasks.some(t=>t.id===vid));
+console.log('PASS: Video department roles, isolation, assignments, cloud files and video preview ranges.');
+console.log('PASS: Owner/employee/incharge authorization, shared assignments, private file download, review/revision, concurrency, sample cleanup and trial isolation.');
+
+const chatDir=(email,dept='design')=>api(email,'/api/chat?department='+dept);
+const chatRead=(email,thread,dept='design',extra='')=>api(email,'/api/chat?department='+dept+'&thread='+encodeURIComponent(thread)+extra);
+async function chatSend(email,thread,text,file,dept='design'){let body,content;if(file){body=new FormData();body.append('thread',thread);body.append('text',text);body.append('file',file)}else{body=JSON.stringify({thread,text});content='application/json'}return api(email,'/api/chat?department='+dept,'POST',body,content)}
+let da=await chatDir(a),dbChat=await chatDir(b),ownerDir=await chatDir(who),videoDir=await chatDir(videoEmail);
+assert.equal(da.status,200);assert(da.data.personal.some(c=>c.name==='Anjali'));assert(da.data.personal.some(c=>c.name==='Team Leader'));
+assert(!da.data.personal.some(c=>c.name==='Video editor'));assert(!videoDir.data.personal.some(c=>c.name==='Arun'));assert.equal(da.data.groups.length,2);assert.equal(ownerDir.data.groups.length,4);
+let combinedChat=await chatDir(who,'all');assert.equal(combinedChat.status,200);assert.equal(combinedChat.data.department,'all');assert(combinedChat.data.personal.some(c=>c.name==='Arun'));assert(combinedChat.data.personal.some(c=>c.name==='Video editor'));assert(combinedChat.data.groups.some(c=>c.thread==='group:department:video'));assert(combinedChat.data.groups.some(c=>c.thread==='group:department:design'));assert.equal(combinedChat.data.groups.length,8);
+let unauthorizedMix=await chatDir(a,'all');assert.equal(unauthorizedMix.data.department,'design');assert(!unauthorizedMix.data.personal.some(c=>c.name==='Video editor'));
+let editorMix=await chatDir(videoEmail,'all');assert.equal(editorMix.data.department,'video');assert(!editorMix.data.personal.some(c=>c.name==='Arun'));
+assert.equal((await chatRead(who,'group:department:video','all')).status,200);assert.equal((await chatRead(a,'group:department:video','all')).status,403);
+console.log('PASS: Combined management chat lists both existing departments; employee cross-department restrictions unchanged.');
+let dm=da.data.personal.find(c=>c.name==='Anjali').thread;assert.equal(dbChat.data.personal.find(c=>c.name==='Arun').thread,dm);
+let sent=await chatSend(a,dm,'Private message',new File(['private art'],'private.pdf',{type:'application/pdf'}));assert.equal(sent.status,201);assert.equal(sent.data.message.mine,true);assert.equal(sent.data.message.attachment.name,'private.pdf');
+let received=await chatRead(b,dm);assert.equal(received.data.messages[0].text,'Private message');assert.equal(received.data.messages[0].mine,false);
+assert.equal((await chatRead(who,dm)).status,403);assert.equal((await chatRead(videoEmail,dm,'video')).status,403);assert.equal((await chatSend(who,dm,'Not allowed')).status,403);
+let attachment=await worker.fetch(req(b,'/api/chat/file?id='+sent.data.message.id),env);assert.equal(attachment.status,200);assert.equal(await attachment.text(),'private art');
+assert.equal((await worker.fetch(req(who,'/api/chat/file?id='+sent.data.message.id),env)).status,403);
+let group=da.data.groups.find(c=>c.thread==='group:team:1').thread;let shared=await chatSend(a,group,'Team version',new File(['team file'],'team.png',{type:'image/png'}));assert.equal(shared.status,201);
+assert.equal((await chatRead(lead,group)).data.messages[0].text,'Team version');assert.equal((await chatRead(who,group)).status,200);assert.equal((await chatRead(b,group)).status,403);assert.equal((await worker.fetch(req(b,'/api/chat/file?id='+shared.data.message.id),env)).status,403);
+let deptGroup='group:department:design';for(let i=0;i<65;i++)assert.equal((await chatSend(a,deptGroup,'Message '+i)).status,201);
+let latest=await chatRead(b,deptGroup);assert.equal(latest.data.messages.length,60);assert(latest.data.hasOlder);let older=await chatRead(b,deptGroup,'design','&before='+latest.data.messages[0].id);assert.equal(older.data.messages.length,5);
+assert.equal((await chatSend(videoEmail,deptGroup,'Blocked',null,'design')).status,403);
+assert.equal((await chatDir(null)).status,401);
+console.log('PASS: Private chat, group chat, message history pagination, department separation, and attachment authorization.');
+
+let voice=await chatSend(a,dm,'',new File(['0123456789'],'voice-message.webm',{type:'audio/webm'}));
+assert.equal(voice.status,201);assert.equal(voice.data.message.attachment.type,'audio/webm');
+let voicePath='/api/chat/file?id='+voice.data.message.id;
+let audio=await worker.fetch(req(b,voicePath+'&preview=1'),env);assert.equal(audio.status,200);assert.equal(audio.headers.get('Content-Type'),'audio/webm');assert.equal(audio.headers.get('Accept-Ranges'),'bytes');assert.equal(await audio.text(),'0123456789');
+let audioRange=await worker.fetch(new Request(testOrigin+voicePath+'&preview=1',{headers:{'oai-authenticated-user-id':'id-'+b,'oai-authenticated-user-email':b,Range:'bytes=2-5'}}),env);assert.equal(audioRange.status,206);assert.equal(audioRange.headers.get('Content-Range'),'bytes 2-5/10');assert.equal(await audioRange.text(),'2345');
+assert.equal((await worker.fetch(req(who,voicePath+'&preview=1'),env)).status,403);
+assert.equal((await worker.fetch(req(b,voicePath),env)).headers.get('Content-Type'),'application/octet-stream');
+let groupVoice=await chatSend(a,group,'',new File(['mp4 audio'],'voice-message.m4a',{type:'audio/mp4'}));assert.equal(groupVoice.status,201);
+assert.equal((await worker.fetch(req(lead,'/api/chat/file?id='+groupVoice.data.message.id+'&preview=1'),env)).headers.get('Content-Type'),'audio/mp4');assert.equal((await worker.fetch(req(b,'/api/chat/file?id='+groupVoice.data.message.id+'&preview=1'),env)).status,403);
+console.log('PASS: Voice upload, private playback, MP4 audio, audio byte ranges, downloads and chat permissions.');
+const ask=(email,q)=>api(email,'/api/ask?q='+encodeURIComponent(q));
+let ownerState=await api(who), arun=ownerState.data.db.people.find(p=>p.email===a);
+const drive='https://drive.google.com/file/d/test_photo_id/view';
+let photo=await act(who,'person',{id:arun.id,name:arun.name,team:arun.team,email:arun.email,photoLink:drive},ownerState.data.revision);assert.equal(photo.status,200);
+assert.equal((await ask(who,'Arun')).data.items[0].photoLink,drive);
+assert.equal((await ask(who,'Arun photo')).data.items[0].photoLink,drive);
+assert.equal((await ask(a,'Arun photo')).data.items[0].photoLink,drive);
+assert.equal((await ask(lead,'Arun photo')).data.items[0].photoLink,drive);
+assert.equal((await ask(b,'Arun photo')).data.items.length,0);
+assert.equal((await ask(videoEmail,'Arun')).data.items.length,0);
+assert.equal((await ask(null,'Arun')).status,401);
+assert.equal((await ask(who,'Anjali photo')).data.items[0].photoLink,'');
+assert.equal((await ask(who,'Nobody photo')).data.items.length,0);
+let bad=await act(who,'person',{id:arun.id,name:arun.name,team:arun.team,email:arun.email,photoLink:'https://drive.google.com.evil.example/file/d/abc/view'},photo.data.revision);assert.equal(bad.status,400);
+assert.equal((await act(b,'person',{id:arun.id,name:arun.name,team:arun.team,email:arun.email,photoLink:drive},photo.data.revision)).status,403);
+assert((await ask(who,'Completed works')).data.items.every(x=>x.detail.includes('Completed')));
+assert((await ask(who,'Video edit')).data.items.some(x=>x.title==='Video edit'));
+assert.equal((await ask(a,'Video edit')).data.items.length,0);
+assert((await ask(who,'Monthly report')).data.text.includes('matching work'));
+assert.equal((await ask(who,'Unknown xyzzzz')).data.items.length,0);
+console.log('PASS: Ask assistant name/photo lookup, link validation, authorized search, work/title/report lookup, and no cross-role disclosure.');
+
+let resState=await api(who);assert.deepEqual(resState.data.db.resources.map(r=>r.title),['Logos','Photos']);assert(resState.data.db.resources[0].url.includes('1wWGN8qGODdx70L7ik-6Cb_4PYgWgx_lB'));assert(resState.data.db.resources[1].url.includes('1Wt0o_uoaPceieBg0Ytb-gUR395aK5yUP'));
+for(const email of [a,b,lead,videoEmail]){let r=await api(email);assert.deepEqual(r.data.db.resources,resState.data.db.resources)}
+assert.equal((await ask(a,'Logos')).data.items[0].kind,'resource');
+assert.equal((await ask(videoEmail,'Photos')).data.items[0].title,'Photos');
+assert.equal((await ask(b,'resources')).data.items.length,2);
+let data={title:'Brand Guidelines',description:'Asset guide',url:'https://drive.google.com/drive/folders/brand_guide?usp=sharing'};
+assert.equal((await act(a,'resource',data,resState.data.revision)).status,403);
+assert.equal((await act(lead,'removeResource',{id:1},resState.data.revision)).status,403);
+let added=await act(who,'resource',data,resState.data.revision);assert.equal(added.status,200);assert.equal(added.data.db.resources.length,3);
+let newRes=added.data.db.resources.find(r=>r.title===data.title);assert(newRes);assert.equal((await ask(a,'Brand Guidelines')).data.items[0].link,data.url);
+let edit=await act(who,'resource',{...data,id:newRes.id,title:'Updated Brand Guide'},added.data.revision);assert.equal(edit.status,200);assert.equal((await api(a)).data.db.resources.find(r=>r.id===newRes.id).title,'Updated Brand Guide');
+assert.equal((await act(who,'resource',{title:'Unsafe',url:'https://example.com'},edit.data.revision)).status,400);
+let deleted=await act(who,'removeResource',{id:newRes.id},edit.data.revision);assert.equal(deleted.status,200);assert.equal((await api(videoEmail)).data.db.resources.length,2);
+console.log('PASS: Shared resource seeds, authorized access, owner-only edits, Drive URL validation, persistent changes and assistant lookup.');
+assert.equal((await ask(a,'Elements')).data.items.length,2);
+console.log('PASS: Elements assistant search alias.');
+
+let briefState=await api(who),employee=briefState.data.db.people.find(p=>p.email===a);
+let briefData={title:'Reference sample',desc:'Use approved assets',emp:employee.id,date:'2026-12-23',priority:'Medium',ref:'https://example.com/reference'};
+let briefForm=new FormData();briefForm.append('action',JSON.stringify({kind:'assign',data:briefData,revision:briefState.data.revision}));briefForm.append('file',new File(['picture'],'photo.png',{type:'image/png'}));briefForm.append('file',new File(['document'],'reference.pdf',{type:'application/pdf'}));
+let brief=await api(who,'/api/action','POST',briefForm);assert.equal(brief.status,200);let assigned=brief.data.db.tasks.find(t=>t.title==='Reference sample');assert.equal(assigned.references.length,2);assert.equal(assigned.desc,briefData.desc);assert.equal(assigned.ref,briefData.ref);
+let attachmentPath=f=>'/api/file?id='+assigned.id+'&kind=reference&refId='+encodeURIComponent(f.fileId);
+assert.equal(await (await worker.fetch(req(a,attachmentPath(assigned.references[0])),env)).text(),'picture');
+assert.equal((await worker.fetch(req(a,attachmentPath(assigned.references[0])+'&preview=1'),env)).headers.get('Content-Type'),'image/png');
+assert.equal(await (await worker.fetch(req(a,attachmentPath(assigned.references[1])),env)).text(),'document');
+assert.equal((await worker.fetch(req(b,attachmentPath(assigned.references[0])),env)).status,404);
+assert.equal((await worker.fetch(req(a,'/api/file?id='+assigned.id+'&kind=reference&refId=unknown'),env)).status,404);
+let editBrief=await act(who,'assign',{...briefData,id:assigned.id,desc:'Updated brief',removeReferences:[assigned.references[0].fileId]},brief.data.revision);assert.equal(editBrief.status,200);let updated=editBrief.data.db.tasks.find(t=>t.id===assigned.id);assert.equal(updated.references.length,1);assert.equal(updated.references[0].name,'reference.pdf');assert.equal((await worker.fetch(req(a,attachmentPath(assigned.references[0])),env)).status,404);assert.equal(await (await worker.fetch(req(a,attachmentPath(updated.references[0])),env)).text(),'document');
+assert.equal((await act(a,'assign',{...briefData,id:assigned.id},editBrief.data.revision)).status,403);
+let deletedBrief=await act(who,'delete',{id:assigned.id},editBrief.data.revision);assert.equal(deletedBrief.status,200);assert.equal((await worker.fetch(req(a,attachmentPath(updated.references[0])),env)).status,404);
+console.log('PASS: Multiple photo/reference attachments, private previews and downloads, selective removal, cleanup and manager-only editing.');
+
+// A separately configured management account uses the same shared workspace.
+const secondary='secondary@example.com';
+assert.equal((await api(secondary)).status,403);
+env.DESIGN_HUB_ADDITIONAL_ADMIN_EMAILS=' SECONDARY@example.com ';
+let alt=await api(secondary),primary=await api(who);
+assert.equal(alt.status,200);assert.equal(alt.data.role,'admin');assert.equal(primary.data.role,'admin');assert.deepEqual(alt.data.db,primary.data.db);
+let altRes=await act(secondary,'resource',{title:'Secondary admin test',url:'https://drive.google.com/drive/folders/sample'},alt.data.revision);
+assert.equal(altRes.status,200);
+let altItem=(await api(who)).data.db.resources.find(r=>r.title==='Secondary admin test');assert(altItem);
+assert.equal((await act(who,'removeResource',{id:altItem.id},altRes.data.revision)).status,200);
+console.log('PASS: Both configured management accounts access and edit the same shared workspace; unconfigured account denied.');
+// Simplified form submits derived title, content and references without a deadline.
+let simpleState=await api(who);
+let simpleForm=new FormData();
+simpleForm.append('action',JSON.stringify({kind:'assign',data:{title:'Simple brief',desc:'Simple brief\nUse approved photos',emp:employee.id,date:'',priority:'Medium',special:false,ref:''},revision:simpleState.data.revision}));
+simpleForm.append('file',new File(['photo'],'sample.png',{type:'image/png'}));
+let simple=await api(who,'/api/action','POST',simpleForm);
+assert.equal(simple.status,200);
+let newSimple=simple.data.db.tasks.find(w=>w.title==='Simple brief');assert.equal(newSimple.date,'');assert.equal(newSimple.status,'Pending');assert.equal(newSimple.references.length,1);assert.equal((await worker.fetch(req(a,'/api/file?id='+newSimple.id+'&kind=reference&refId='+encodeURIComponent(newSimple.references[0].fileId)),env)).status,200);
+console.log('PASS: Simplified assignment without deadline, securely stored reference, employee download.');
+
+let typeState=await api(who);
+let typedData={title:'Carousel assignment',desc:'Carousel brief',emp:employee.id,date:'',priority:'Medium',special:false,workType:'Carousel'};
+let typed=await act(who,'assign',typedData,typeState.data.revision);
+assert.equal(typed.status,200);
+let typedWork=typed.data.db.tasks.find(w=>w.title===typedData.title);
+assert.equal(typedWork.workType,'Carousel');
+assert.equal((await api(a)).data.db.tasks.find(w=>w.id===typedWork.id).workType,'Carousel');
+assert.equal((await act(who,'assign',{...typedData,workType:['Poster','Carousel']},typed.data.revision)).status,400);
+let editedType=await act(who,'assign',{...typedData,id:typedWork.id,workType:'Poster'},typed.data.revision);
+assert.equal(editedType.status,200);assert.equal(editedType.data.db.tasks.find(w=>w.id===typedWork.id).workType,'Poster');
+console.log('PASS: Work type stored and visible to employee, simultaneous selection rejected, type editable.');
+
+let edState=await api(who);
+let edCreate=await act(who,'assign',{title:'Edit without metadata',emp:employee.id,date:'2026-12-24',priority:'High',special:true,workType:'Poster'},edState.data.revision);
+assert.equal(edCreate.status,200);
+let edId=edCreate.data.db.tasks.find(t=>t.title==='Edit without metadata').id;
+let edSave=await act(who,'assign',{id:edId,title:'Edited without metadata',emp:employee.id,desc:'Updated brief',special:true,workType:'Poster'},edCreate.data.revision);
+assert.equal(edSave.status,200);
+let edWork=edSave.data.db.tasks.find(t=>t.id===edId);
+assert.equal(edWork.title,'Edited without metadata');assert.equal(edWork.desc,'Updated brief');assert.equal(edWork.date,'2026-12-24');assert.equal(edWork.priority,'High');assert.equal(edWork.special,true);
+console.log('PASS: Saving a simplified edit keeps existing deadline and priority metadata, with no team field required.');
+
+// A legacy upload with no later status change is completed; a deliberate reopen remains pending.
+let legacyRow=JSON.parse(row.data),legacyUpload=legacyRow.tasks.find(t=>t.id===id);
+legacyUpload.status='Pending';legacyUpload.submission.state='Awaiting review';legacyUpload.history.push({text:'Work submitted for review by Arun',at:new Date().toISOString()});row.data=JSON.stringify(legacyRow);
+assert.equal((await api(a)).data.db.tasks.find(t=>t.id===id).status,'Completed');
+legacyUpload.history.push({text:'Completed → Pending by Arun',at:new Date().toISOString()});row.data=JSON.stringify(legacyRow);
+assert.equal((await api(a)).data.db.tasks.find(t=>t.id===id).status,'Pending');
+console.log('PASS: Successful submissions auto-complete, including eligible older uploads; explicit reopen remains pending.');
+
+
+let dateState=await api(who);
+let dated=await act(who,'assign',{title:'Dated creative',emp:employee.id,workDate:'2026-12-30',workType:'Poster'},dateState.data.revision);
+assert.equal(dated.status,200);
+let datedWork=dated.data.db.tasks.find(t=>t.title==='Dated creative');
+assert.equal(datedWork.workDate,'2026-12-30');
+assert.equal((await api(a)).data.db.tasks.find(t=>t.id===datedWork.id).workDate,'2026-12-30');
+assert.equal((await act(who,'assign',{id:datedWork.id,title:'Invalid date',emp:employee.id,workDate:'2026-02-30'},dated.data.revision)).status,400);
+let dateEdit=await act(who,'assign',{id:datedWork.id,title:'Dated creative',emp:employee.id,workDate:'2026-12-29'},dated.data.revision);
+assert.equal(dateEdit.status,200);
+assert.equal(dateEdit.data.db.tasks.find(t=>t.id===datedWork.id).workDate,'2026-12-29');
+assert.equal(dateEdit.data.db.tasks.find(t=>t.id===datedWork.id).created,datedWork.created);
+console.log('PASS: Selected work date persists, can be edited, rejects invalid calendar dates and leaves original assignment timestamp intact.');
+
+const previewAsk=(email,employeeId,q)=>api(email,'/api/ask?q='+encodeURIComponent(q)+'&previewEmployee='+employeeId);
+let actualOwn=await ask(a,'My pending works'),previewOwn=await previewAsk(who,employee.id,'My pending works');
+assert.equal(previewOwn.status,200);assert.deepEqual(previewOwn.data,actualOwn.data);
+assert.equal((await previewAsk(who,employee.id,'Video edit')).data.items.length,0);
+assert.equal((await previewAsk(lead,editor.id,'Pending works')).status,404);
+assert.equal((await previewAsk(a,editor.id,'Pending works')).status,403);
+assert.equal((await previewAsk(who,employee.id,'Elements')).data.items.length,2);
+console.log('PASS: Employee preview search matches actual employee scope, no cross-team preview or employee impersonation.');
+
+let extraState=await api(a);
+let extraData={title:'Self-added extra creative',workDate:'2026-12-23',workType:'Poster',desc:'Extra brief'};
+assert.equal((await act(a,'extraWork',{...extraData,emp:editor.id},extraState.data.revision)).status,400);
+assert.equal((await act(a,'extraWork',{...extraData,workDate:'2026-02-30'},extraState.data.revision)).status,400);
+assert.equal((await act(who,'extraWork',extraData,extraState.data.revision)).status,403);
+let selfAdded=await act(a,'extraWork',extraData,extraState.data.revision);
+assert.equal(selfAdded.status,200);
+let extraTask=selfAdded.data.db.tasks.find(t=>t.title===extraData.title);
+assert.equal(extraTask.emp,employee.id);assert.equal(extraTask.extra,true);assert.equal(extraTask.status,'Pending');assert.equal(extraTask.unseen,false);
+assert.equal((await api(who)).data.db.tasks.find(t=>t.id===extraTask.id).extra,true);
+assert.equal((await api(b)).data.db.tasks.some(t=>t.id===extraTask.id),false);
+assert((await ask(a,'My extra works')).data.items.some(t=>t.id===extraTask.id));
+let submittedExtra=await act(a,'submit',{id:extraTask.id,link:'https://example.com/extra'},selfAdded.data.revision);
+assert.equal(submittedExtra.status,200);assert.equal(submittedExtra.data.db.tasks.find(t=>t.id===extraTask.id).status,'Completed');
+let extraVideo=await act(videoEmail,'extraWork',{title:'Extra edit',workDate:'2026-12-23'},submittedExtra.data.revision);
+assert.equal(extraVideo.status,200);assert.equal(extraVideo.data.db.tasks.find(t=>t.title==='Extra edit').emp,editor.id);
+console.log('PASS: Employees add own extra work in either department, management sees it, other employees cannot access it, and submission completes it.');
+// Multi-file submission, individually authorized download, replacement and cleanup.
+let multiState=await act(a,'extraWork',{title:'Multi-slide carousel',workDate:'2026-12-23',workType:'Carousel'},extraVideo.data.revision);
+assert.equal(multiState.status,200);
+let multiId=multiState.data.db.tasks.find(t=>t.title==='Multi-slide carousel').id;
+let multi=await act(a,'submit',{id:multiId},multiState.data.revision,[new File(['slide-one'],'slide1.png',{type:'image/png'}),new File(['slide-two'],'slide2.png',{type:'image/png'})]);
+assert.equal(multi.status,200);
+let mt=multi.data.db.tasks.find(t=>t.id===multiId),ids=mt.submission.files.map(f=>f.fileId);
+assert.equal(mt.status,'Completed');assert.equal(ids.length,2);assert.equal(mt.submission.fileId,ids[0]);
+let second='/api/file?id='+multiId+'&kind=submission&preview=1&subId='+encodeURIComponent(ids[1]);
+assert.equal(await (await worker.fetch(req(a,second),env)).text(),'slide-two');
+assert.equal((await worker.fetch(req(b,second),env)).status,404);
+assert.equal((await worker.fetch(req(who,'/api/file?id='+extraTask.id+'&kind=submission&subId='+encodeURIComponent(ids[1])),env)).status,404);
+let returnMulti=await act(who,'changes',{id:multiId,feedback:'Update slides'},multi.data.revision);assert.equal(returnMulti.status,200);
+let replacement=await act(a,'submit',{id:multiId},returnMulti.data.revision,[new File(['new-one'],'new1.png'),new File(['new-two'],'new2.png')]);assert.equal(replacement.status,200);
+assert(ids.every(id=>!files.has(id)));
+let newIds=replacement.data.db.tasks.find(t=>t.id===multiId).submission.files.map(f=>f.fileId);
+let removedMulti=await act(who,'delete',{id:multiId},replacement.data.revision);assert.equal(removedMulti.status,200);assert(newIds.every(id=>!files.has(id)));
+console.log('PASS: Multi-file carousel submission, auto-completion, scoped download of each file, revision and deletion cleanup.');
+let editState=await act(a,'extraWork',{title:'Gallery test',workDate:'2026-12-23',workType:'Poster'},removedMulti.data.revision);
+let editId=editState.data.db.tasks.find(t=>t.title==='Gallery test').id;
+let editUpload=await act(a,'submit',{id:editId},editState.data.revision,[new File(['keep'],'keep.png'),new File(['remove'],'remove.png')]);
+let oldFiles=editUpload.data.db.tasks.find(t=>t.id===editId).submission.files;
+assert.equal((await act(b,'deleteSubmission',{id:editId},editUpload.data.revision)).status,404);
+assert.equal((await act(b,'editSubmission',{id:editId,title:'Denied'},editUpload.data.revision)).status,404);
+let editGallery=await act(a,'editSubmission',{id:editId,title:'Gallery updated',notes:'New notes',removeFiles:[oldFiles[1].fileId]},editUpload.data.revision,new File(['added'],'add.png'));
+assert.equal(editGallery.status,200);
+let updatedGallery=editGallery.data.db.tasks.find(t=>t.id===editId);
+assert.equal(updatedGallery.title,'Gallery updated');assert.equal(updatedGallery.status,'Completed');assert.equal(updatedGallery.submission.notes,'New notes');assert.equal(updatedGallery.submission.files.length,2);assert(files.has(oldFiles[0].fileId));assert(!files.has(oldFiles[1].fileId));
+let galleryDeleted=await act(a,'deleteSubmission',{id:editId},editGallery.data.revision);assert.equal(galleryDeleted.status,200);assert.equal(galleryDeleted.data.db.tasks.find(t=>t.id===editId).status,'Pending');assert.equal(galleryDeleted.data.db.tasks.find(t=>t.id===editId).submission,undefined);assert(updatedGallery.submission.files.every(f=>!files.has(f.fileId)));
+console.log('PASS: Own-employee gallery edit and delete, other employees denied, selective retention and assignment stays Pending.');
+let individual=await act(a,'submit',{id:editId},galleryDeleted.data.revision,[new File(['a'],'first.png',{type:'image/png'}),new File(['b'],'second.png',{type:'image/png'})]);assert.equal(individual.status,200);
+let individualFiles=individual.data.db.tasks.find(t=>t.id===editId).submission.files;
+assert.equal((await act(b,'removeSubmissionFile',{id:editId,fileId:individualFiles[0].fileId},individual.data.revision)).status,404);
+assert.equal((await act(a,'removeSubmissionFile',{id:editId,fileId:'not-a-submitted-file'},individual.data.revision)).status,404);
+let oneRemoved=await act(a,'removeSubmissionFile',{id:editId,fileId:individualFiles[0].fileId},individual.data.revision);
+assert.equal(oneRemoved.status,200);let oneLeft=oneRemoved.data.db.tasks.find(t=>t.id===editId);assert.equal(oneLeft.status,'Completed');assert.equal(oneLeft.submission.files.length,1);assert.equal(oneLeft.submission.fileId,individualFiles[1].fileId);assert(!files.has(individualFiles[0].fileId));assert(files.has(individualFiles[1].fileId));
+let finalRemoved=await act(a,'removeSubmissionFile',{id:editId,fileId:individualFiles[1].fileId},oneRemoved.data.revision);assert.equal(finalRemoved.status,200);let pendingAgain=finalRemoved.data.db.tasks.find(t=>t.id===editId);assert.equal(pendingAgain.status,'Pending');assert.equal(pendingAgain.submission,undefined);assert(!files.has(individualFiles[1].fileId));
+console.log('PASS: Individual submitted file removal is authorized, preserves other files and only makes work Pending after final file removal.');
+// One account can have two department memberships without sharing work across incharges.
+let hybrid=await act(who,'person',{id:1,name:'Arun',teamIds:[1,4],email:a},finalRemoved.data.revision);
+assert.equal(hybrid.status,200);
+assert.equal(hybrid.data.db.people.filter(p=>p.id===1).length,1);
+assert.deepEqual(hybrid.data.db.people.find(p=>p.id===1).teamIds,[1,4]);
+let dual=await api(a);assert.deepEqual(dual.data.db.teams.map(t=>t.id),[1,4]);
+assert(dual.data.db.tasks.every(w=>w.teamId===1));
+let dualAssigned=await act(videoLead,'assign',{emp:1,teamId:4,title:'Hybrid video',workDate:'2026-12-23'},hybrid.data.revision);
+assert.equal(dualAssigned.status,200);
+let dualVid=dualAssigned.data.db.tasks.find(w=>w.title==='Hybrid video');
+assert.equal(dualVid.teamId,4);
+assert(!(await api(lead)).data.db.tasks.some(w=>w.id===dualVid.id));
+assert(!(await api(videoLead)).data.db.tasks.some(w=>w.emp===1&&w.teamId===1));
+assert.equal((await act(lead,'status',{id:dualVid.id,status:'Completed'},dualAssigned.data.revision)).status,404);
+assert.equal((await act(lead,'assign',{emp:1,teamId:4,title:'Unauthorized'},dualAssigned.data.revision)).status,403);
+assert((await api(a)).data.db.tasks.some(w=>w.id===dualVid.id));
+assert.equal((await act(a,'submit',{id:dualVid.id},dualAssigned.data.revision,[new File(['1'],'a.png'),new File(['2'],'b.png')])).status,400);
+let dualExtra=await act(a,'extraWork',{title:'Hybrid extra video',teamId:4,workDate:'2026-12-23'},dualAssigned.data.revision);
+assert.equal(dualExtra.status,200);
+assert.equal(dualExtra.data.db.tasks.find(w=>w.title==='Hybrid extra video').teamId,4);
+assert.equal((await act(a,'extraWork',{title:'Unauthorized',teamId:5,workDate:'2026-12-23'},dualExtra.data.revision)).status,403);
+assert.equal((await act(who,'person',{id:1,name:'Arun',teamIds:[1],email:a},dualExtra.data.revision)).status,400);
+assert.equal((await chatDir(a,'all')).data.department,'all');
+assert.equal((await chatDir(a,'video')).data.department,'video');
+assert(!(await ask(lead,'Hybrid video')).data.items.some(w=>w.id===dualVid.id));
+assert(!(await api(lead,'/api/ask?q=Hybrid%20video&previewEmployee=1')).data.items.some(w=>w.id===dualVid.id));
+console.log('PASS: Hybrid employee login, work attribution, department access boundaries, extra work, and chat; removal of occupied membership is blocked.');
+// Monthly targets: configurable recurring plans, distinct existing file links, and completion validation.
+let tstate=await api(who);
+let targetConfig=await act(who,'configureTarget',{emp:1,month:'2026-12',unit:'files',goals:[{kind:'Poster',count:1},{kind:'Own Concept Poster',count:1}],repeat:true},tstate.data.revision);
+assert.equal(targetConfig.status,200);
+assert.equal(targetConfig.data.db.targetDefaults.find(t=>t.emp===1).goals.length,2);
+assert.equal((await act(a,'configureTarget',{emp:1,month:'2026-12',goals:[{kind:'Poster',count:1}]},targetConfig.data.revision)).status,403);
+let targetWork=await act(a,'extraWork',{title:'Monthly target designs',workDate:'2026-12-23',teamId:1,workType:'Poster'},targetConfig.data.revision);
+assert.equal(targetWork.status,200);let tw=targetWork.data.db.tasks.find(t=>t.title==='Monthly target designs');
+let targetUpload=await act(a,'submit',{id:tw.id},targetWork.data.revision,[new File(['poster'],'poster.png',{type:'image/png'}),new File(['concept'],'concept.png',{type:'image/png'})]);
+assert.equal(targetUpload.status,200);let tf=targetUpload.data.db.tasks.find(t=>t.id===tw.id).submission.files;
+let entries=[{workId:tw.id,fileId:tf[0].fileId,kind:'Poster'},{workId:tw.id,fileId:tf[1].fileId,kind:'Own Concept Poster'}];
+assert.equal((await act(a,'submitTarget',{month:'2026-12',entries:[entries[0]]},targetUpload.data.revision)).status,400);
+assert.equal((await act(a,'saveTarget',{month:'2026-12',entries:[entries[0],{...entries[0],kind:'Own Concept Poster'}]},targetUpload.data.revision)).status,400);
+assert.equal((await act(a,'saveTarget',{month:'2027-01',entries},targetUpload.data.revision)).status,400);
+let targetDraft=await act(a,'saveTarget',{month:'2026-12',entries:[entries[0]]},targetUpload.data.revision);
+assert.equal(targetDraft.status,200);assert.equal(targetDraft.data.db.targetMonths.find(t=>t.emp===1).progress.percent,50);
+assert.equal((await api(b)).data.db.targetMonths.some(t=>t.emp===1),false);
+let targetSubmit=await act(a,'submitTarget',{month:'2026-12',entries},targetDraft.data.revision);
+assert.equal(targetSubmit.status,200);let goal=targetSubmit.data.db.targetMonths.find(t=>t.emp===1);assert.equal(goal.progress.percent,100);assert.equal(goal.progress.status,'Submitted');
+assert.equal((await api(who)).data.db.targetMonths.find(t=>t.emp===1).progress.status,'Submitted');
+let removeTargetFile=await act(a,'removeSubmissionFile',{id:tw.id,fileId:tf[0].fileId},targetSubmit.data.revision);
+assert.equal(removeTargetFile.status,200);let updatedTarget=removeTargetFile.data.db.targetMonths.find(t=>t.emp===1);assert.equal(updatedTarget.progress.percent,100);assert.equal(updatedTarget.progress.status,'Needs update');
+let sainul=await act(who,'person',{name:'Sainul Abid',team:1,email:'sainul@example.com'},removeTargetFile.data.revision);assert.equal(sainul.status,200);
+let seedTarget=(await api('sainul@example.com')).data.db.targetDefaults[0];assert.deepEqual(seedTarget.goals,[{kind:'Poster',count:45},{kind:'Own Concept Poster',count:5}]);
+console.log('PASS: Monthly target plans and recurring defaults, categories, file counts, no double counting, month and employee scope, progress, submit gating, stale submissions and Sainul default.');
+const sainulEmail='sainul@example.com',sainulId=sainul.data.db.people.find(p=>p.email===sainulEmail).id;
+let fresh=await api(sainulEmail),poster=await act(sainulEmail,'extraWork',{title:'Auto poster',workDate:'2026-12-23',workType:'Poster',teamId:1},fresh.data.revision),autoId=poster.data.db.tasks.find(w=>w.title==='Auto poster').id;
+let completed=await act(sainulEmail,'status',{id:autoId,status:'Completed'},poster.data.revision);
+const autoProgress=r=>r.data.db.targetMonths.find(t=>t.emp===sainulId&&t.month==='2026-12')?.progress;
+assert.equal(autoProgress(completed).counts[0].done,1);
+assert.equal(autoProgress(completed).unsubmittedPoster,1);
+assert.equal(autoProgress(await api(who)).counts[0].done,1);
+let reopen=await act(sainulEmail,'status',{id:autoId,status:'Pending'},completed.data.revision);
+assert.equal(autoProgress(reopen)?.counts[0].done||0,0);
+let uploaded=await act(sainulEmail,'submit',{id:autoId},reopen.data.revision,[new File(['1'],'one.png',{type:'image/png'}),new File(['2'],'two.png',{type:'image/png'})]);
+assert.equal(autoProgress(uploaded).counts[0].done,2);assert.equal(autoProgress(uploaded).unsubmittedPoster,0);
+let concept=uploaded.data.db.tasks.find(w=>w.id===autoId).submission.files[1].fileId;
+let classified=await act(sainulEmail,'saveTarget',{month:'2026-12',entries:[{workId:autoId,fileId:concept,kind:'Own Concept Poster'}]},uploaded.data.revision);
+assert.equal(autoProgress(classified).counts[0].done,1);assert.equal(autoProgress(classified).counts[1].done,1);
+let nextMonth=await act(sainulEmail,'extraWork',{title:'Future poster',workDate:'2027-01-01',workType:'Poster',teamId:1},classified.data.revision);
+let futureId=nextMonth.data.db.tasks.find(w=>w.title==='Future poster').id;
+let futureDone=await act(sainulEmail,'status',{id:futureId,status:'Completed'},nextMonth.data.revision);
+assert.equal(autoProgress(futureDone).counts[0].done,1);
+assert.equal(futureDone.data.db.targetMonths.find(t=>t.month==='2027-01').progress.counts[0].done,1);
+console.log('PASS: Regular poster count automatically updates on completion, reopening, multi-file submission and category change; recurring month and management views match.');
