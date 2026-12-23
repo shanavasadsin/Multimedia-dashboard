@@ -1,25 +1,24 @@
+import {firebaseEnv} from '../portable/firestore.js';
 import worker from '../dist/server/index.js';
 import {createEnv} from '../portable/storage.js';
 import {authRoute,authenticatedHeaders,session} from '../portable/auth.js';
 import {uploadRoute,restoreMultipart} from '../portable/uploads.js';
-const required=['APP_ORIGIN','AUTH_SECRET','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','DESIGN_HUB_OWNER_EMAIL','CF_ACCOUNT_ID','CF_D1_DATABASE_ID','CF_D1_API_TOKEN'];
+const required=['APP_ORIGIN','AUTH_SECRET','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','DESIGN_HUB_OWNER_EMAIL'];
 const storageKeys=['R2_BUCKET','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY'];
 const linksOnlyCSS=`
   [data-chat-voice], .chat-attach-label, .chat-hint, .assignment-attachments,
   label:has(input[type=file]), label:has(input[type=file]) + small.note {display:none!important}
-  form label:has(input[name=link]) {font-size:0}
-  form label:has(input[name=link])::before {content:"Work link · Use a shared URL instead of uploading a file";font-size:14px}
-  form label:has(input[name=link]) input {font-size:16px}
   .chat-compose-actions::before {content:"Text and links only";font-size:13px;align-self:center}
 `;
 function storageUnavailable(){
   return Response.json({error:'File storage is disabled. Share a link instead.'},{status:503});
 }
 export function makeHandler(config=process.env,envFactory=createEnv){
-  const storageEnabled=storageKeys.every(key=>Boolean(config[key]?.trim()));
+  const firebase=Boolean(config.FIREBASE_SERVICE_ACCOUNT_B64);
+  const storageEnabled=!firebase && storageKeys.every(key=>Boolean(config[key]?.trim()));
   return async function handler(incoming){
     try{
-      if(required.some(k=>!config[k])||config.AUTH_SECRET.length<32)return Response.json({error:'Workspace hosting configuration is incomplete. See README.md.'},{status:503});
+      if((!firebase && (!config.CF_D1_API_TOKEN||!config.CF_D1_DATABASE_ID||!config.CF_ACCOUNT_ID))||required.some(k=>!config[k])||config.AUTH_SECRET.length<32)return Response.json({error:'Workspace hosting configuration is incomplete. See README.md.'},{status:503});
       const input=new URL(incoming.url),requested=input.pathname==='/api/router'?input.searchParams.get('__route'):input.pathname;
       const route=requested||'/';if(!route.startsWith('/')||route.startsWith('//')||route.includes('\\'))return new Response('Invalid route',{status:400});
       input.searchParams.delete('__route');
@@ -27,7 +26,9 @@ export function makeHandler(config=process.env,envFactory=createEnv){
       const headers=authenticatedHeaders(config,incoming);
       const req=new Request(url,{method:incoming.method,headers,...(incoming.body?{body:incoming.body,duplex:'half'}:{})});
       const auth=await authRoute(config,req);if(auth)return auth;
-      const services=envFactory(config),identity=session(config,req);
+      const identity=session(config,req);
+      if(!identity && url.pathname==='/api/state')return Response.json({error:'Sign in to access Multimedia Hub.'},{status:401});
+      const services=firebase?firebaseEnv(config):envFactory(config);
       // Cleanup of old attachment metadata must never contact an unconfigured bucket.
       const env=storageEnabled ? services : {...services,BUCKET:{delete:async()=>{}}};
       if(!storageEnabled){
