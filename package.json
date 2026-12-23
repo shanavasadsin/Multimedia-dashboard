@@ -12,5 +12,7 @@
     "dev": "node --env-file-if-exists=.env.local scripts/dev.mjs",
     "db:init": "node --env-file-if-exists=.env.local scripts/init-db.mjs"
   },
-  "dependencies": {}
+  "dependencies": {
+    "@google-cloud/firestore": "^8.7.1"
+  }
 }
