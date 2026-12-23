@@ -51,11 +51,11 @@ Object.assign(ctx,{relative:()=> '2026-12-23',activeDepartment:'design',task:()=
 vm.runInContext(extract('function combinedTypeFields(', 'function detail(id)'),ctx);
 vm.runInContext('assign()',ctx);
 assert.match(ctx.popup,/Assign to<select/);assert.match(ctx.popup,/name="workDate" type="date" required value="2026-12-23"/);assert.match(ctx.popup,/Team<select/);
-assert.match(ctx.popup,/Content<textarea/);assert.match(ctx.popup,/Photos &amp; references<input[^>]+multiple/);
+assert.match(ctx.popup,/Content<textarea/);assert.match(ctx.popup,/Reference URLs<textarea name="ref"/);
 assert.match(ctx.popup,/Work name<input name="title" required maxlength="150"/);
-for(const field of ['date','priority','special','ref'])assert(!ctx.popup.includes('name="'+field+'"'));
+for(const field of ['date','priority','special','file'])assert(!ctx.popup.includes('name="'+field+'"'));
 assert(ctx.popup.includes('Arun')&&ctx.popup.includes('Nisha'));
-console.log('PASS: New work form includes separate work name, employee, team, work date, content and multiple reference uploads.');
+console.log('PASS: New work form includes separate work name, employee, team, work date, content and reference URLs.');
 
 assert.match(ctx.popup,/Work type/);
 assert.equal((ctx.popup.match(/type="radio" name="workType"/g)||[]).length,2);
@@ -120,7 +120,7 @@ Object.assign(ctx,{previewMode:false,canAssign:()=>true,task:()=>({...sampleBrie
 vm.runInContext('editAssignment(1)',ctx);
 assert.match(ctx.popup,/Edit work/);
 for(const field of ['team','date','priority'])assert(!ctx.popup.includes('name="'+field+'"'));
-for(const field of ['title','emp','special','desc','ref','file','workType','workDate'])assert(ctx.popup.includes('name="'+field+'"'));
+for(const field of ['title','emp','special','desc','ref','workType','workDate'])assert(ctx.popup.includes('name="'+field+'"'));
 assert(ctx.popup.includes('Arun')&&ctx.popup.includes('Anjali'));
 console.log('PASS: Edit work hides team, deadline and priority while preserving all other controls and employee choices.');
 

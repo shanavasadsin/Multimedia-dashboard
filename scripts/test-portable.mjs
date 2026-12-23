@@ -39,3 +39,25 @@ r=await handler(new Request(config.APP_ORIGIN+'/api/action',{method:'POST',heade
 assert.equal(r.status,200,await r.clone().text());let updated=await r.json();assert.equal(updated.db.tasks.find(x=>x.id===1).status,'Completed');assert.ok([...objects.keys()].every(k=>!k.includes('portable-stage')));
 assert.equal([...objects.values()][0].byteLength,size);
 console.log('PASS: D1/R2 adapters, signed sessions, spoofed-header rejection, routing, OAuth start, 3 MB split upload and staging cleanup (mock storage).');
+const d1Only={...config,R2_BUCKET:'',R2_SECRET_ACCESS_KEY:'',R2_ACCESS_KEY_ID:''};
+const linksHandler=makeHandler(d1Only,()=>({...env,BUCKET:undefined}));
+const call=(path,opts={})=>linksHandler(new Request(config.APP_ORIGIN+path,{headers:signedHeaders,...opts}));
+assert.equal((await call('/')).status,200);
+assert.equal((await call('/signin-with-google')).status,302);
+assert.equal((await call('/api/state')).status,200);
+assert.match(await (await call('/employee/style.css')).text(),/Text and links only/);
+for(const path of ['/api/portable/chunk','/api/file','/api/chat/file'])assert.equal((await call(path)).status,503);
+const form=new FormData();
+form.set('action',JSON.stringify({kind:'submit',revision:updated.revision,data:{id:2,link:'https://example.com/work\nhttps://example.com/work-2'}}));
+form.set('file',new Blob(['test']),'test.txt');
+for(const path of ['/api/action','/api/chat'])assert.equal((await call(path,{method:'POST',body:form})).status,503);
+form.delete('file');
+const linked=await call('/api/action',{method:'POST',body:form});
+assert.equal(linked.status,200,await linked.clone().text().then(t=>t.slice(0,90)));
+const saved=await linked.json();
+assert.deepEqual(saved.db.tasks.find(t=>t.id===2).submission.links,['https://example.com/work','https://example.com/work-2']);
+for(const link of ['javascript:alert(1)','https://user:pass@example.com','https://example.com/ok\nhttp://example.com/insecure']){
+ const res=await call('/api/action',{method:'POST',body:JSON.stringify({kind:'editSubmission',revision:saved.revision,data:{id:2,title:'Work',link}})});
+ assert.equal(res.status,400);
+}
+console.log('PASS: D1-only dashboard, login redirect, link submission and file restrictions.');
