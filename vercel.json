@@ -6,6 +6,7 @@
   "functions": {"api/router.js": {"maxDuration": 60}},
   "rewrites": [
     {"source": "/", "destination": "/api/router?__route=/"},
+    {"source": "/employee/", "destination": "/api/router?__route=/employee/"},
     {"source": "/:path*", "destination": "/api/router?__route=/:path*"}
   ]
 }
