@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "public",
+  "functions": {"api/router.js": {"maxDuration": 60}},
+  "rewrites": [
+    {"source": "/", "destination": "/api/router?__route=/"},
+    {"source": "/:path*", "destination": "/api/router?__route=/:path*"}
+  ]
+}

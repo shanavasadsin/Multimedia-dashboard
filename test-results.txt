@@ -1,0 +1,75 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> design-hub-team-workspace@1.0.0 test
+> npm run build && node scripts/test-live.mjs && node scripts/test-dashboard.mjs && node scripts/test-voice.mjs && node scripts/test-portable.mjs
+
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> design-hub-team-workspace@1.0.0 build
+> node scripts/build.mjs
+
+PASS: Exact assigner route, legacy ambiguous account choice, and authorization.
+PASS: Only the assigned employee clears unread work, persisted across reloads without changing work status.
+PASS: Video department roles, isolation, assignments, cloud files and video preview ranges.
+PASS: Owner/employee/incharge authorization, shared assignments, private file download, review/revision, concurrency, sample cleanup and trial isolation.
+PASS: Combined management chat lists both existing departments; employee cross-department restrictions unchanged.
+PASS: Private chat, group chat, message history pagination, department separation, and attachment authorization.
+PASS: Voice upload, private playback, MP4 audio, audio byte ranges, downloads and chat permissions.
+PASS: Ask assistant name/photo lookup, link validation, authorized search, work/title/report lookup, and no cross-role disclosure.
+PASS: Shared resource seeds, authorized access, owner-only edits, Drive URL validation, persistent changes and assistant lookup.
+PASS: Elements assistant search alias.
+PASS: Multiple photo/reference attachments, private previews and downloads, selective removal, cleanup and manager-only editing.
+PASS: Both configured management accounts access and edit the same shared workspace; unconfigured account denied.
+PASS: Simplified assignment without deadline, securely stored reference, employee download.
+PASS: Work type stored and visible to employee, simultaneous selection rejected, type editable.
+PASS: Saving a simplified edit keeps existing deadline and priority metadata, with no team field required.
+PASS: Successful submissions auto-complete, including eligible older uploads; explicit reopen remains pending.
+PASS: Selected work date persists, can be edited, rejects invalid calendar dates and leaves original assignment timestamp intact.
+PASS: Employee preview search matches actual employee scope, no cross-team preview or employee impersonation.
+PASS: Employees add own extra work in either department, management sees it, other employees cannot access it, and submission completes it.
+PASS: Multi-file carousel submission, auto-completion, scoped download of each file, revision and deletion cleanup.
+PASS: Own-employee gallery edit and delete, other employees denied, selective retention and assignment stays Pending.
+PASS: Individual submitted file removal is authorized, preserves other files and only makes work Pending after final file removal.
+PASS: Hybrid employee login, work attribution, department access boundaries, extra work, and chat; removal of occupied membership is blocked.
+PASS: Monthly target plans and recurring defaults, categories, file counts, no double counting, month and employee scope, progress, submit gating, stale submissions and Sainul default.
+PASS: Regular poster count automatically updates on completion, reopening, multi-file submission and category change; recurring month and management views match.
+PASS: Three work overview counts and mutually exclusive priority/special-day panels.
+PASS: Confirmed group ordering, active Elements navigation and role-based menu restrictions.
+PASS: Two-state buttons, interactive overview counts, compact work table and read-only preview.
+PASS: Pending and Completed popups show exactly the matching work rows.
+PASS: Minimal work content popup and independent submission dialog.
+PASS: New work form includes separate work name, employee, team, work date, content and multiple reference uploads.
+PASS: Mutually exclusive Poster/Carousel radio group above content in Poster only, with saved type in work details.
+PASS: My Works groups original assignment dates, newest first; reports retain daily/monthly data without activity or new submission buttons.
+PASS: Employee My Works and Chat grouped together in the requested order.
+PASS: Priority Works dashboard panel removed; Special Day panel remains.
+PASS: Employee My Works offers submission; dashboard and gallery remain unchanged.
+PASS: Special Day panel is hidden for employees and their previews, retained for management.
+PASS: Employee dashboard header displays name only.
+PASS: New work counts, dashboard notification, and read-only preview do not mark works seen.
+PASS: Edit work hides team, deadline and priority while preserving all other controls and employee choices.
+PASS: Full image and video preview, downloads for other files, and fixed-width action columns.
+PASS: Work date appears in All Works and determines the employee date group and report period.
+PASS: Explicit work name is independent of the content.
+PASS: Carousel has a distinct blue badge in light and dark modes; Poster retains lavender.
+PASS: Management-only Delete action, Yes/No confirmation, and no deletion before affirmative click.
+PASS: New work notification navigates to My Works, scrolls to the newest unread row and does not clear unseen status.
+PASS: Ask button visible for employee preview and employee portal; conversation reset on employee change.
+PASS: Compact Extra Work button at top of employee dashboard and My Works, self-only add form in both departments and labelled work rows.
+PASS: Monthly PDF employee scoping, summary and gallery page generation, PDF structure and byte offsets.
+PASS: Individual employee Assigned works enables direct work submission.
+PASS: Monthly PDF lists all work statuses and renders the employee report header only on the first page.
+PASS: Multi-file preview and monthly report grouping retain every file under one work.
+PASS: Clickable multi-image gallery mosaic, no redundant preview buttons, direct submitted-file preview above details.
+PASS: Own-work gallery controls and separate original file downloads for multi-file submissions.
+PASS: Edit submission uses image thumbnails and explicit Yes/No confirmation for each individual file.
+PASS: Employee gallery only search and date, management retains employee/team selectors, date combines with filters.
+PASS: Gallery dropdown defaults to All Works and switches by employee, with team scope and submitted works only.
+PASS: All Works employee dropdown combines with existing filters; work dates shown on employee, team and grouped work tables.
+PASS: Assigned work has personal chat shortcut, read-only preview and editable prefilled work reference.
+PASS: Combined workspace includes both departments, distinguishes identical teams, preserves separate tabs and correct work type fields, and is management-only.
+PASS: Combined Teams displays three studios, totals include Poster and Video employees, team detail and filters include both, individual department views remain scoped.
+PASS: Dual employee appears once in All, in both individual department views, with work attributed to the correct team.
+PASS: Poster and Video membership badges, monthly employee dashboard counts and management target controls.
+PASS: Recording state, preview, stop, cancel, microphone release and permission failure (mock recorder).
+PASS: D1/R2 adapters, signed sessions, spoofed-header rejection, routing, OAuth start, 3 MB split upload and staging cleanup (mock storage).
