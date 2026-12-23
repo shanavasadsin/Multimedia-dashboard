@@ -1,0 +1,74 @@
+import {Firestore} from '@google-cloud/firestore';
+let client;
+export function firebaseEnv(config) {
+  if (!client) {
+    const account=JSON.parse(Buffer.from(config.FIREBASE_SERVICE_ACCOUNT_B64,'base64').toString());
+    if(account.project_id!=='multimedia-hub-518609') throw new Error('Incorrect Firestore project');
+    client=new Firestore({projectId:account.project_id,preferRest:true,
+      credentials:{client_email:account.client_email,private_key:account.private_key}});
+  }
+  return {...config,DB:workspaceStore(client)};
+}
+
+// The first document holds the revision and first chunk. A transaction guards
+// simultaneous edits and prevents mixing chunks from different revisions.
+export function workspaceStore(db) {
+  const root=db.doc('workspaces/main');
+  const part=i=>root.collection('parts').doc(String(i));
+  const messages=thread=>root.collection('threads').doc(Buffer.from(thread).toString('base64url')).collection('messages');
+  async function read(){
+    const head=await root.get();
+    if(!head.exists)return null;
+    if(head.get('count')===1)return {revision:head.get('revision'),data:head.get('bytes').toString()};
+    return db.runTransaction(async tx=>{
+      const first=await tx.get(root);
+      const pieces=[first.get('bytes')];
+      for(let i=1;i<first.get('count');i++)pieces.push((await tx.get(part(i))).get('bytes'));
+      return {revision:first.get('revision'),data:Buffer.concat(pieces).toString()};
+    });
+  }
+  async function write(data,expected){
+    const bytes=Buffer.from(data),size=700000,count=Math.ceil(bytes.length/size);
+    if(count>12)throw Error('Workspace exceeds transaction size');
+    return db.runTransaction(async tx=>{
+      const old=await tx.get(root);
+      if(expected===undefined?old.exists:!old.exists||old.get('revision')!==expected)return {meta:{changes:0}};
+      tx.set(root,{revision:expected===undefined?0:expected+1,count,bytes:bytes.subarray(0,size)});
+      for(let i=1;i<count;i++)tx.set(part(i),{bytes:bytes.subarray(i*size,(i+1)*size)});
+      for(let i=count;i<(old.get('count')||0);i++)tx.delete(part(i));
+      return {meta:{changes:1}};
+    });
+  }
+  // Limit compatibility to the worker's fixed operations. No client SQL runs.
+  return {async since(thread,id){
+    const result=await messages(thread).orderBy('id').startAfter(id).limit(60).get();
+    return result.docs.map(d=>d.data());
+  },prepare(sql){
+    function statement(...args){
+      return {bind:statement, async first(){
+        if(sql.startsWith('SELECT revision, data FROM workspace_state'))return read();
+        if(sql.startsWith('SELECT * FROM chat_messages WHERE id'))return null;
+        throw Error('Unknown read');
+      },async run(){
+        if(sql.startsWith('INSERT OR IGNORE INTO workspace_state'))return write(args[0]);
+        if(sql.startsWith('UPDATE workspace_state'))return write(args[0],args[1]);
+        if(!sql.startsWith('INSERT INTO chat_messages'))throw Error('Unknown write');
+        const [thread,sender_key,sender_name,body,file,created]=args;
+        const seq=root.collection('counters').doc('messages');
+        return db.runTransaction(async tx=>{
+          const id=((await tx.get(seq)).get('last')||0)+1;
+          tx.set(seq,{last:id});
+          tx.create(messages(thread).doc(String(id)),{id,thread,sender_key,sender_name,body,file,created});
+          return {meta:{last_row_id:id,changes:1}};
+        });
+      },async all(){
+        if(!sql.startsWith('SELECT * FROM chat_messages WHERE thread'))throw Error('Unknown list');
+        const [thread,before]=args;
+        let q=messages(thread).orderBy('id','desc');
+        if(before)q=q.startAfter(before);
+        return {results:(await q.limit(61).get()).docs.map(d=>d.data())};
+      }};
+    }
+    return statement();
+  }};
+}
