@@ -60,13 +60,6 @@ export function makeHandler(config=process.env,envFactory=createEnv){
           if(state.role==='admin')state.storageUsed=await env.BUCKET.usage().catch(()=>null);
           return Response.json(state,{headers:{'Cache-Control':'no-store'}});
         }
-        if(['/style.css','/employee/style.css'].includes(url.pathname)){
-          const css=await worker.fetch(req,env);
-          return new Response(await css.text()+'\n[data-chat-voice],.chat-attach-label,.chat-hint{display:none!important}',{headers:css.headers});
-        }
-        if(url.pathname==='/api/chat' && (req.headers.has('x-hub-upload')||/^multipart/i.test(req.headers.get('content-type')||''))){
-          if(req.headers.has('x-hub-upload')||[...(await req.clone().formData()).values()].some(v=>v?.size))return storageUnavailable();
-        }
       }
       if(!storageEnabled){
         const path=url.pathname;
