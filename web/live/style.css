@@ -816,3 +816,20 @@ body:has(.chat-shell) #askWidget{display:none}
  .chat-shell .chat-contact{max-width:100%;min-width:0}
  #toast{left:12px;right:12px;max-width:none;bottom:calc(80px + env(safe-area-inset-bottom))}
 }
+.chat-shell .chat-compose-actions{grid-column:1/-1;grid-row:1;justify-content:flex-start;gap:6px;flex-wrap:wrap}
+.chat-shell .chat-attach-label{display:contents}
+.chat-shell .chat-compose-actions button{border-radius:18px;font-size:13px;min-height:34px;padding:6px 11px;background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+.chat-shell .chat-compose-actions button:hover{border-color:var(--accent)}
+.chat-shell .chat-send.primary{grid-column:2;grid-row:2;background:#147961;color:white;border:0;border-radius:24px;height:44px}
+.chat-shell .chat-text-label{grid-column:1;grid-row:2;min-width:0}
+.selected-chat-file:not([hidden]){grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px}
+.selected-chat-file span,.forward-preview{overflow-wrap:anywhere}
+.chat-shell .chat-hint{margin:0;font-size:12px}
+.chat-attachment video{display:block;max-width:100%;max-height:300px;border-radius:12px}
+.chat-shell .chat-meta{flex-wrap:wrap;align-items:center}
+.chat-shell [data-forward-message]{font-size:12px;border:none;background:transparent;color:var(--muted);padding:4px 6px}
+.chat-shell [data-forward-message]:hover{color:var(--ink);background:var(--surface)}
+@media(max-width:720px){
+ .chat-shell .chat-compose-actions{display:grid;grid-template-columns:repeat(3,1fr) 1.4fr;gap:3px}
+ .chat-shell .chat-compose-actions button{min-width:0;padding:5px 1px;font-size:12px}
+}
