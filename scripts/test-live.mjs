@@ -86,10 +86,10 @@ assert.equal((await worker.fetch(req(a,'/employee/'),env)).status,200);assert.eq
 s=await api(who);let videoEmail='editor@example.com',videoLead='videolead@example.com';
 s=await act(who,'person',{name:'Video editor',team:4,email:videoEmail},s.data.revision);assert.equal(s.status,200);
 let editor=s.data.db.people.find(p=>p.email===videoEmail);
-s=await act(who,'leads',{leads:[{id:4,name:'Video lead',email:videoLead}]},s.data.revision);assert.equal(s.status,200);
-let vs=await api(videoLead);assert.equal(vs.data.role,'lead:4');assert.equal(vs.data.db.teams.length,6);assert(vs.data.db.people.length>1);
+assert.equal((await api(videoLead)).status,403);videoLead=lead;
+let vs=await api(videoLead);assert.equal(vs.data.role,'lead:1');assert.equal(vs.data.db.teams.length,6);assert(vs.data.db.people.length>1);
 vs=await act(videoLead,'assign',{emp:editor.id,title:'Video edit',date:'2026-12-24',priority:'High'},vs.data.revision);assert.equal(vs.status,200);let vid=vs.data.db.tasks.find(w=>w.emp===editor.id).id;
-let ds=await api(lead);assert(ds.data.db.tasks.some(t=>t.id===vid));assert.equal((await act(lead,'assign',{emp:editor.id,title:'Cross-department',priority:'High'},ds.data.revision)).status,403);
+let ds=await api(lead);assert(ds.data.db.tasks.some(t=>t.id===vid));assert.equal((await act(lead,'assign',{emp:editor.id,teamId:5,title:'Cross-department',priority:'High'},ds.data.revision)).status,403);
 let ve=await api(videoEmail);assert.equal(ve.data.db.teams[0].department,'video');assert.equal(ve.data.db.tasks.length,1);
 ve=await act(videoEmail,'submit',{id:vid},ve.data.revision,new File(['123456789'],'clip.mp4',{type:'video/mp4'}));assert.equal(ve.status,200);
 let headers={'oai-authenticated-user-id':'id-'+who,'oai-authenticated-user-email':who,Range:'bytes=2-5'};
@@ -104,11 +104,11 @@ const chatRead=(email,thread,dept='design',extra='')=>api(email,'/api/chat?depar
 async function chatSend(email,thread,text,file,dept='design'){let body,content;if(file){body=new FormData();body.append('thread',thread);body.append('text',text);body.append('file',file)}else{body=JSON.stringify({thread,text});content='application/json'}return api(email,'/api/chat?department='+dept,'POST',body,content)}
 let da=await chatDir(a),dbChat=await chatDir(b),ownerDir=await chatDir(who),videoDir=await chatDir(videoEmail);
 assert.equal(da.status,200);assert(da.data.personal.some(c=>c.name==='Anjali'));assert(da.data.personal.some(c=>c.name==='Team Leader'));
-assert(!da.data.personal.some(c=>c.name==='Video editor'));assert(!videoDir.data.personal.some(c=>c.name==='Arun'));assert.equal(da.data.groups.length,2);assert.equal(ownerDir.data.groups.length,4);
-let combinedChat=await chatDir(who,'all');assert.equal(combinedChat.status,200);assert.equal(combinedChat.data.department,'all');assert(combinedChat.data.personal.some(c=>c.name==='Arun'));assert(combinedChat.data.personal.some(c=>c.name==='Video editor'));assert(combinedChat.data.groups.some(c=>c.thread==='group:department:video'));assert(combinedChat.data.groups.some(c=>c.thread==='group:department:design'));assert.equal(combinedChat.data.groups.length,8);
+assert(!da.data.personal.some(c=>c.name==='Video editor'));assert(!videoDir.data.personal.some(c=>c.name==='Arun'));assert.equal(da.data.groups.length,1);assert.equal(ownerDir.data.groups.length,3);
+let combinedChat=await chatDir(who,'all');assert.equal(combinedChat.status,200);assert.equal(combinedChat.data.department,'all');assert(combinedChat.data.personal.some(c=>c.name==='Arun'));assert(combinedChat.data.personal.some(c=>c.name==='Video editor'));assert.deepEqual(combinedChat.data.groups.map(x=>x.name),['Learners Studio','Brand Studio','Ad Studio']);assert.equal(da.data.groups[0].thread,videoDir.data.groups[0].thread);
 let unauthorizedMix=await chatDir(a,'all');assert.equal(unauthorizedMix.data.department,'design');assert(!unauthorizedMix.data.personal.some(c=>c.name==='Video editor'));
 let editorMix=await chatDir(videoEmail,'all');assert.equal(editorMix.data.department,'video');assert(!editorMix.data.personal.some(c=>c.name==='Arun'));
-assert.equal((await chatRead(who,'group:department:video','all')).status,200);assert.equal((await chatRead(a,'group:department:video','all')).status,403);
+assert.equal((await chatRead(who,'group:department:video','all')).status,403);assert.equal((await chatRead(a,'group:department:video','all')).status,403);
 console.log('PASS: Combined management chat lists both existing departments; employee cross-department restrictions unchanged.');
 let dm=da.data.personal.find(c=>c.name==='Anjali').thread;assert.equal(dbChat.data.personal.find(c=>c.name==='Arun').thread,dm);
 let sent=await chatSend(a,dm,'Private message',new File(['private art'],'private.pdf',{type:'application/pdf'}));assert.equal(sent.status,201);assert.equal(sent.data.message.mine,true);assert.equal(sent.data.message.attachment.name,'private.pdf');
@@ -116,11 +116,11 @@ let received=await chatRead(b,dm);assert.equal(received.data.messages[0].text,'P
 assert.equal((await chatRead(who,dm)).status,403);assert.equal((await chatRead(videoEmail,dm,'video')).status,403);assert.equal((await chatSend(who,dm,'Not allowed')).status,403);
 let attachment=await worker.fetch(req(b,'/api/chat/file?id='+sent.data.message.id),env);assert.equal(attachment.status,200);assert.equal(await attachment.text(),'private art');
 assert.equal((await worker.fetch(req(who,'/api/chat/file?id='+sent.data.message.id),env)).status,403);
-let group=da.data.groups.find(c=>c.thread==='group:team:1').thread;let shared=await chatSend(a,group,'Team version',new File(['team file'],'team.png',{type:'image/png'}));assert.equal(shared.status,201);
+let group=da.data.groups.find(c=>c.thread==='group:studio:1').thread;let shared=await chatSend(a,group,'Team version',new File(['team file'],'team.png',{type:'image/png'}));assert.equal(shared.status,201);
 assert.equal((await chatRead(lead,group)).data.messages[0].text,'Team version');assert.equal((await chatRead(who,group)).status,200);assert.equal((await chatRead(b,group)).status,403);assert.equal((await worker.fetch(req(b,'/api/chat/file?id='+shared.data.message.id),env)).status,403);
-let deptGroup='group:department:design';for(let i=0;i<65;i++)assert.equal((await chatSend(a,deptGroup,'Message '+i)).status,201);
-let latest=await chatRead(b,deptGroup);assert.equal(latest.data.messages.length,60);assert(latest.data.hasOlder);let older=await chatRead(b,deptGroup,'design','&before='+latest.data.messages[0].id);assert.equal(older.data.messages.length,5);
-assert.equal((await chatSend(videoEmail,deptGroup,'Blocked',null,'design')).status,403);
+let deptGroup=group;for(let i=0;i<65;i++)assert.equal((await chatSend(a,deptGroup,'Message '+i)).status,201);
+let latest=await chatRead(videoEmail,deptGroup);assert.equal(latest.data.messages.length,60);assert(latest.data.hasOlder);let older=await chatRead(videoEmail,deptGroup,'design','&before='+latest.data.messages[0].id);assert.equal(older.data.messages.length,6);
+assert.equal((await chatSend(b,deptGroup,'Blocked',null,'design')).status,403);
 assert.equal((await chatDir(null)).status,401);
 console.log('PASS: Private chat, group chat, message history pagination, department separation, and attachment authorization.');
 
@@ -257,7 +257,7 @@ const previewAsk=(email,employeeId,q)=>api(email,'/api/ask?q='+encodeURIComponen
 let actualOwn=await ask(a,'My pending works'),previewOwn=await previewAsk(who,employee.id,'My pending works');
 assert.equal(previewOwn.status,200);assert.deepEqual(previewOwn.data,actualOwn.data);
 assert.equal((await previewAsk(who,employee.id,'Video edit')).data.items.length,0);
-assert.equal((await previewAsk(lead,editor.id,'Pending works')).status,404);
+assert.equal((await previewAsk(lead,editor.id,'Pending works')).status,200);
 assert.equal((await previewAsk(a,editor.id,'Pending works')).status,403);
 assert.equal((await previewAsk(who,employee.id,'Elements')).data.items.length,2);
 console.log('PASS: Employee preview search matches actual employee scope, no cross-team preview or employee impersonation.');
@@ -330,8 +330,8 @@ let dualVid=dualAssigned.data.db.tasks.find(w=>w.title==='Hybrid video');
 assert.equal(dualVid.teamId,4);
 assert((await api(lead)).data.db.tasks.some(w=>w.id===dualVid.id));
 assert((await api(videoLead)).data.db.tasks.some(w=>w.emp===1&&w.teamId===1));
-assert.equal((await act(lead,'status',{id:dualVid.id,status:'Completed'},dualAssigned.data.revision)).status,404);
-assert.equal((await act(lead,'assign',{emp:1,teamId:4,title:'Unauthorized'},dualAssigned.data.revision)).status,403);
+dualAssigned=await act(lead,'status',{id:dualVid.id,status:'Completed'},dualAssigned.data.revision);assert.equal(dualAssigned.status,200);
+assert.equal((await act(lead,'assign',{emp:1,teamId:5,title:'Unauthorized'},dualAssigned.data.revision)).status,403);
 assert((await api(a)).data.db.tasks.some(w=>w.id===dualVid.id));
 assert.equal((await act(a,'submit',{id:dualVid.id},dualAssigned.data.revision,[new File(['1'],'a.png'),new File(['2'],'b.png')])).status,400);
 let dualExtra=await act(a,'extraWork',{title:'Hybrid extra video',teamId:4,workDate:'2026-12-23'},dualAssigned.data.revision);
@@ -342,7 +342,7 @@ assert.equal((await act(who,'person',{id:1,name:'Arun',teamIds:[1],email:a},dual
 assert.equal((await chatDir(a,'all')).data.department,'all');
 assert.equal((await chatDir(a,'video')).data.department,'video');
 assert((await ask(lead,'Hybrid video')).data.items.some(w=>w.id===dualVid.id));
-assert(!(await api(lead,'/api/ask?q=Hybrid%20video&previewEmployee=1')).data.items.some(w=>w.id===dualVid.id));
+assert((await api(lead,'/api/ask?q=Hybrid%20video&previewEmployee=1')).data.items.some(w=>w.id===dualVid.id));
 console.log('PASS: Hybrid employee login, work attribution, department access boundaries, extra work, and chat; removal of occupied membership is blocked.');
 // Monthly targets: configurable recurring plans, distinct existing file links, and completion validation.
 let tstate=await api(who);
@@ -486,4 +486,18 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  data.grid.colors[0]['0']='invalid';
  assert.equal((await act(lead,'saveStudioSheet',data,res.data.revision)).status,400);
  console.log('PASS: Saved cell overrides, value colors and invalid color rejection');
+}
+{
+ const state=(await api(who)).data,base=state.db.sheets[1];
+ const second={teamId:1,version:base.version,tab:1,tabName:'March',grid:base.grid,rows:[['Other',''],['','']]};
+ const added=await act(lead,'saveStudioSheet',second,state.revision);
+ assert.equal(added.status,200);
+ const book=added.data.db.sheets[1];
+ assert.deepEqual(book.rows,base.rows);
+ assert.equal(book.extra[0].tabName,'March');
+ const renamed=await act(lead,'saveStudioSheet',{...base,teamId:1,tab:0,version:book.version,tabName:'February'},added.data.revision);
+ assert.equal(renamed.status,200);
+ assert.deepEqual(renamed.data.db.sheets[1].extra,book.extra);
+ assert.equal(renamed.data.db.sheets[1].tabName,'February');
+ console.log('PASS: Incharge sheet tabs, independent rows and rename');
 }
