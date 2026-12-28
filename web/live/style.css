@@ -833,3 +833,8 @@ body:has(.chat-shell) #askWidget{display:none}
  .chat-shell .chat-compose-actions{display:grid;grid-template-columns:repeat(3,1fr) 1.4fr;gap:3px}
  .chat-shell .chat-compose-actions button{min-width:0;padding:5px 1px;font-size:12px}
 }
+
+.chat-shell .message-tools{display:flex;gap:6px;margin-top:5px}
+.chat-shell .mine .message-tools{justify-content:flex-end}
+.chat-shell .message-tools button{padding:5px 10px;font-size:12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink)}
+.chat-shell .message-tools [data-delete-message]{color:light-dark(#ae303b,#ff999e)}
