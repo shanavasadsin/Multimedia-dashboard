@@ -146,6 +146,7 @@ function openTeamSheet(id){
  const ids=allDb.teams.filter(t=>t.name===current.name).map(t=>t.id);
  const studioId=Math.min(...ids);
  const edit=isAdmin()||ids.some(i=>role==='lead:'+i);
+ const palette=['#ba1717','#18754b','#2254ac','#693ab8','#f4b840','#e07ca6','#bce2df','#46576f'];
  const types=['Ad','Poster','Video','Carousel','Reel'];
  let saved=allDb.sheets?.[studioId]||{version:0,rows:[]};
  const statuses=['Pending','In progress','Completed','On hold'];
@@ -166,9 +167,9 @@ function openTeamSheet(id){
  '<div class="sheet-tools"><input type="search" placeholder="Search rows" aria-label="Search rows"><select aria-label="Filter status">'+options(['All statuses',...statuses],'All statuses')+'</select>'+
  '<label>Date <input type="date" aria-label="Filter by date"></label><button data-clear hidden>Clear date</button>'+
  (edit?'<button data-row>＋ Add row</button><button data-col>＋ Add column</button>':'<strong>View only</strong>')+'</div>'+
- (edit?'<div class="sheet-colors" hidden><strong></strong><select aria-label="Apply color to"><option value="cell">This cell</option><option value="matches">Matching values</option></select>'+['#ba1717','#18754b','#2254ac','#693ab8','#f4b840','#e07ca6','#bce2df','#46576f'].map(color=>'<button type="button" style="background:'+color+'" data-color="'+color+'" aria-label="Apply '+color+'"></button>').join('')+'<input type="color" aria-label="Custom cell color"><button data-color="">Reset color</button><button data-menu>Dropdown settings</button><div class="menu-options" hidden><select aria-label="Dropdown location"><option>This cell</option><option>Whole column</option></select><select aria-label="Dropdown preset"><option>Custom</option><option>Status</option><option>Type</option><option>None</option></select><input aria-label="Dropdown choices" placeholder="Separate choices with commas"><button data-apply>Apply dropdown</button></div></div>':'')+
+ (edit?'<div class="sheet-colors" hidden><strong></strong><select aria-label="Apply color to"><option value="cell">This cell</option><option value="matches">Matching values</option></select>'+palette.map(color=>'<button type="button" style="background:'+color+'" data-color="'+color+'" aria-label="Apply '+color+'"></button>').join('')+'<input type="color" aria-label="Custom cell color"><button data-color="">Reset color</button><button data-menu>Dropdown settings</button><div class="menu-options" hidden><select aria-label="Dropdown location"><option>This cell</option><option>Whole column</option></select><select aria-label="Dropdown preset"><option>Custom</option><option>Status</option><option>Type</option><option>None</option></select><input aria-label="Dropdown choices" placeholder="Separate choices with commas"></div></div>':'')+
 
- '<div class="sheet-scroll"><div role="table" aria-label="Work sheet"></div><p class="empty" hidden>No matching rows.</p></div>'+
+ '<div popover="auto" class="choice-popup" aria-label="Dropdown options"></div><div class="sheet-scroll"><div role="table" aria-label="Work sheet"></div><p class="empty" hidden>No matching rows.</p></div>'+
  '<div class="sheet-bottom"><span role="status"></span><span class="grid-count"></span><div class="sheet-zoom" role="group" aria-label="Sheet zoom"><button data-zoom="-10" aria-label="Zoom out">−</button><button data-zoom="reset" title="Reset zoom">100%</button><button data-zoom="10" aria-label="Zoom in">+</button><button data-zoom="fit">Fit width</button></div>'+(edit?(previewMode?'<strong>Preview · Changes won’t be saved</strong>':'<button data-retry hidden>Retry save</button>'):'')+'</div></section>';
  const panel=modal.firstElementChild,q=s=>panel.querySelector(s),table=q('[role=table]'),info=q('[role=status]'),search=q('[type=search]'),filter=q('select'),date=q('[type=date]'),heading=q('.sheet-top input');
  const live=edit&&!previewMode,retry=q('[data-retry]');
@@ -201,12 +202,66 @@ function openTeamSheet(id){
  function grip(axis,i){return edit?'<i tabindex="0" role="separator" aria-label="Resize '+axis+' '+(i+1)+'" data-axis="'+axis+'" data-index="'+i+'" title="Drag or use arrow keys"></i>':''}
  function cell(value,c,r){
   const attr=' data-c="'+c+'" data-r="'+r+'" aria-label="'+esc(cols[c].label||'Column '+(c+1))+' '+(r+1)+'" maxlength="10000"'+disabled;
-  const list=rows[r].menus[c]??cols[c].list;
+
   return '<div role="cell" class="sheet-cell"><textarea rows="1"'+attr+'>'+esc(value)+'</textarea>'+
-   (edit&&list.length?'<select class="pick-choice" aria-label="Choose '+esc(cols[c].label)+' '+(r+1)+'">'+options([['','Clear'],...list],value)+'</select>':'')+
+   choiceButton(c,r)+
    '<a target="_blank" rel="noopener noreferrer" aria-label="Open link" '+(safeLink(value)?'href="'+esc(safeLink(value))+'"':'hidden')+'>↗</a></div>';
  }
  let selected=null;
+ const popup=q('.choice-popup');
+ function choiceButton(c,r){
+  return edit&&(rows[r].menus[c]??cols[c].list).length?'<button type="button" class="pick-choice" aria-label="Choose '+esc(cols[c].label)+' '+(r+1)+'">▾</button>':'';
+ }
+ function openChoices(button){
+  const field=button.previousElementSibling,r=+field.dataset.r,c=+field.dataset.c;
+  selectCell(field);
+  const list=rows[r].menus[c]??cols[c].list;
+  popup.innerHTML='<div class="choice-note">Choose a value or set its color for this column</div>'+list.map((v,i)=>{
+   const color=cols[c].rules.find(rule=>rule.value===normalize(v))?.color;
+   return '<div class="choice-line"><button data-pick="'+i+'"><i style="background:'+(color||'transparent')+'"></i>'+esc(v)+'</button><input type="color" aria-label="Custom color for '+esc(v)+'" value="'+(color||'#6a55aa')+'"><button data-reset="'+i+'" title="Reset color" aria-label="Reset color for '+esc(v)+'">↺</button><div>'+palette.map(p=>'<button data-tint="'+i+'" aria-label="'+esc(v)+' '+p+'" style="background:'+p+'" data-shade="'+p+'"></button>').join('')+'</div></div>'
+  }).join('')+'<button data-pick="-1">Clear</button>';
+  popup.showPopover();
+  const rect=button.getBoundingClientRect();
+  popup.style.left=Math.max(6,Math.min(rect.right-popup.offsetWidth,innerWidth-popup.offsetWidth-6))+'px';
+  popup.style.top=Math.max(6,Math.min(rect.bottom+3,innerHeight-popup.offsetHeight-6))+'px';
+  popup.querySelectorAll('input').forEach((input,i)=>input.oninput=e=>{e.stopPropagation();tint(i,input.value)});
+  function tint(i,color){
+   setRule(c,normalize(list[i]),color);
+   const line=popup.querySelectorAll('.choice-line')[i];
+   line.querySelector('i').style.background=color||'transparent';
+   line.querySelector('input').value=color||'#6a55aa';
+   table.querySelectorAll('[data-c="'+c+'"]').forEach(paint);
+   changed();selectCell(field);
+  }
+  popup.onclick=e=>{
+   e.stopPropagation();
+   const d=e.target.closest('button')?.dataset;if(!d)return;
+   if('tint'in d)return tint(+d.tint,d.shade);
+   if('reset'in d)return tint(+d.reset,'');
+   popup.hidePopover();delete rows[r].colors[c];
+   field.value=list[d.pick]??'';field.dispatchEvent(new Event('input',{bubbles:true}));field.focus();
+  };
+ }
+ function setRule(c,v,color){
+  cols[c].rules=cols[c].rules.filter(rule=>rule.value!==v);
+  if(color)cols[c].rules.push({value:v,color});
+  rows.forEach(row=>{if(normalize(row.cells[c])===v)delete row.colors[c]});
+ }
+ function syncChoices(){
+  if(!selected||!edit)return;
+  const c=+selected.dataset.c,r=+selected.dataset.r,box=q('.menu-options');
+  const scope=box.querySelector('select'),input=box.querySelector('input');
+  const list=[...new Set(input.value.split(',').map(x=>x.trim()).filter(Boolean))];
+  if(list.length>50||list.some(x=>x.length>100)){info.textContent='Use up to 50 choices of 100 characters each';return}
+  if(scope.selectedIndex){cols[c].list=list;rows.forEach(row=>delete row.menus[c])}
+  else rows[r].menus[c]=list;
+  const fields=scope.selectedIndex?table.querySelectorAll('[data-c="'+c+'"]'):[selected];
+  fields.forEach(field=>{
+   field.parentElement.querySelector('.pick-choice')?.remove();
+   field.insertAdjacentHTML('afterend',choiceButton(c,+field.dataset.r));
+  });
+  changed();
+ }
  const normalize=v=>v.trim().toLowerCase();
  function colorFor(r,c){
   const v=normalize(rows[r].cells[c]);
@@ -240,9 +295,7 @@ function openTeamSheet(id){
   if(!selected||!edit)return;
   const r=+selected.dataset.r,c=+selected.dataset.c,v=normalize(rows[r].cells[c]);
   if(q('.sheet-colors select').value==='matches'&&v){
-   cols[c].rules=cols[c].rules.filter(rule=>rule.value!==v);
-   if(color)cols[c].rules.push({value:v,color});
-   rows.forEach(row=>{if(normalize(row.cells[c])===v)delete row.colors[c]});
+   setRule(c,v,color);
   }else if(color)rows[r].colors[c]=color;
   else delete rows[r].colors[c];
   table.querySelectorAll('[data-c="'+c+'"]').forEach(paint);
@@ -311,14 +364,15 @@ function openTeamSheet(id){
  };
  panel.oninput=e=>{
   const t=e.target,d=t.dataset;
-  if(edit&&t.matches('.pick-choice')){
-   const field=t.previousElementSibling;
-   field.value=t.value;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus();return
-  }
+
   if(t.matches('[aria-label="Dropdown preset"]')){
    const input=q('.menu-options input');
    input.value=([[],statuses,types,[]][t.selectedIndex]).join(', ');
-   input.disabled=t.selectedIndex===3;return
+   input.disabled=t.selectedIndex===3;if(t.selectedIndex!==0)syncChoices();return
+  }
+  if(t.closest('.menu-options')){
+   if(t.tagName==='INPUT'||q('.menu-options input').value||q('.menu-options input').disabled)syncChoices();
+   return;
   }
   if(t.closest('.sheet-colors')){if(t.type==='color')applyColor(t.value);return}
   if(t===search||t===date||t===filter){selectCell(null);refresh();return}
@@ -358,19 +412,12 @@ function openTeamSheet(id){
   if('retry'in d)return saveSheet();
   if('clear'in d){date.value='';refresh();return}
   if(!edit)return;
-  if(selected&&('menu'in d||'apply'in d)){
+  if(b.matches('.pick-choice'))return openChoices(b);
+  if(selected&&'menu'in d){
    const r=+selected.dataset.r,c=+selected.dataset.c,box=q('.menu-options');
    const [scope,preset]=box.querySelectorAll('select'),input=box.querySelector('input');
-   if('menu'in d){
-    box.hidden=!box.hidden;scope.selectedIndex=0;preset.selectedIndex=0;
-    input.disabled=false;input.value=(rows[r].menus[c]??cols[c].list).join(', ');return
-   }
-   const list=[...new Set(input.value.split(',').map(x=>x.trim()).filter(Boolean))];
-   if((!list.length&&!input.disabled)||list.length>50||list.some(x=>x.length>100)){info.textContent='Enter 1–50 choices of up to 100 characters, or select None.';return}
-   if(scope.selectedIndex){
-    cols[c].list=list;rows.forEach(row=>delete row.menus[c]);
-   }else rows[r].menus[c]=list;
-   changed();draw();focus(r,c);return
+   box.hidden=!box.hidden;scope.selectedIndex=0;preset.selectedIndex=0;
+   input.disabled=false;input.value=(rows[r].menus[c]??cols[c].list).join(', ');return
   }
   if('color'in d){applyColor(d.color);return}
   if('row'in d)return append();
