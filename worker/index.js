@@ -20,7 +20,16 @@ const identity=req=>{let id=req.headers.get('oai-authenticated-user-id'),email=l
 const adminEmails=(env,db)=>[...new Set([env.DESIGN_HUB_OWNER_EMAIL,...Array.isArray(db?.teamHeads)?db.teamHeads:String(env.DESIGN_HUB_ADDITIONAL_ADMIN_EMAILS||'').split(/[,;\s]+/)].map(lower).filter(e=>EMAIL.test(e)))];
 const owner=(u,env,db)=>!!u&&adminEmails(env,db).includes(u.email);
 function seed(){let teams=[{id:1,name:'Learners Studio',lead:'Incharge 01',email:''},{id:2,name:'Brand Studio',lead:'Incharge 02',email:''},{id:3,name:'Ad Studio',lead:'Incharge 03',email:''}],people=[{id:1,name:'Arun',team:1},{id:2,name:'Rahul',team:1},{id:3,name:'Anjali',team:2},{id:4,name:'Akhil',team:2},{id:5,name:'Nisha',team:3}].map(x=>({...x,email:'',sample:true})),tasks=[['Christmas Poster',1,'Pending','High',true,2],['Instagram Creative',1,'Completed','Medium',false,-1],['Brochure Design',2,'Pending','Medium',false,4],['Logo Concepts',2,'Pending','Low',false,2],['New Year Poster',3,'Pending','High',true,7],['Campaign Creative',3,'Completed','Medium',false,-1],['Urgent Client Poster',4,'Pending','High',false,1],['YouTube Thumbnail',4,'Completed','Low',false,0],['Certificate Design',5,'Completed','Medium',false,-1],['Admission Campaign',5,'Pending','High',false,3],['Study Material Layout',5,'Pending','Medium',false,6],['Academic Poster',5,'Pending','Low',false,8]].map((a,i)=>({id:i+1,title:a[0],emp:a[1],status:a[2],priority:a[3],special:a[4],date:date(a[5]),by:'Team Leader',desc:'Sample work',ref:'',file:null,created:iso(),history:[{text:'Sample work assigned by Team Leader',at:iso()}],sample:true}));return {teams,people,tasks,nextPerson:6,nextTask:13}}
-function ensureDepartments(db){if(!Array.isArray(db.resources))db.resources=[{id:1,title:'Logos',description:'Shared logo assets',url:'https://drive.google.com/drive/folders/1wWGN8qGODdx70L7ik-6Cb_4PYgWgx_lB?usp=sharing'},{id:2,title:'Photos',description:'Shared photo assets',url:'https://drive.google.com/drive/folders/1Wt0o_uoaPceieBg0Ytb-gUR395aK5yUP?usp=sharing'}];if(!Number.isSafeInteger(db.nextResource))db.nextResource=Math.max(0,...db.resources.map(r=>r.id))+1;const categories=['Learners Studio','Brand Studio','Ad Studio'],oldNames={'Team Ads':'Brand Studio','Academic Works':'Ad Studio'};for(let t of db.teams){if(!t.department)t.department='design';if(t.id>=1&&t.id<=6)t.name=categories[(t.id-1)%3]}for(let i=0;i<categories.length;i++){let id=i+4;if(!db.teams.some(t=>t.id===id))db.teams.push({id,name:categories[i],lead:'Video Incharge '+String(i+1).padStart(2,'0'),email:'',department:'video'})}for(let w of db.tasks){if(!w.teamId)w.teamId=pBy(db,w.emp)?.team;if(w.status==='In Progress'||w.status==='Review')w.status='Pending';if(w.submission&&Object.hasOwn(oldNames,w.submission.team))w.submission.team=oldNames[w.submission.team];if(w.status==='Pending'&&w.submission?.state==='Awaiting review'&&String(w.history?.at(-1)?.text||'').startsWith('Work submitted for review by '))w.status='Completed'}ensureTargets(db);return db}
+function ensureDepartments(db){if(!Array.isArray(db.resources))db.resources=[{id:1,title:'Logos',description:'Shared logo assets',url:'https://drive.google.com/drive/folders/1wWGN8qGODdx70L7ik-6Cb_4PYgWgx_lB?usp=sharing'},{id:2,title:'Photos',description:'Shared photo assets',url:'https://drive.google.com/drive/folders/1Wt0o_uoaPceieBg0Ytb-gUR395aK5yUP?usp=sharing'}];if(!Number.isSafeInteger(db.nextResource))db.nextResource=Math.max(0,...db.resources.map(r=>r.id))+1;const categories=['Learners Studio','Brand Studio','Ad Studio'],oldNames={'Team Ads':'Brand Studio','Academic Works':'Ad Studio'};for(let t of db.teams){if(!t.department)t.department='design';if(t.id>=1&&t.id<=6)t.name=categories[(t.id-1)%3]}for(let i=0;i<categories.length;i++){let id=i+4;if(!db.teams.some(t=>t.id===id))db.teams.push({id,name:categories[i],lead:'Video Incharge '+String(i+1).padStart(2,'0'),email:'',department:'video'})}for(let w of db.tasks){if(!w.teamId)w.teamId=pBy(db,w.emp)?.team;if(w.status==='In Progress'||w.status==='Review')w.status='Pending';if(w.submission&&Object.hasOwn(oldNames,w.submission.team))w.submission.team=oldNames[w.submission.team];if(w.status==='Pending'&&w.submission?.state==='Awaiting review'&&String(w.history?.at(-1)?.text||'').startsWith('Work submitted for review by '))w.status='Completed'}ensureTargets(db);
+ // Keep one sheet per studio. Merge earlier department sheets once, without changing assignments.
+ if(db.sheets)for(const t of db.teams){
+  const key=studioKey(db,t);
+  if(key===t.id||!db.sheets[t.id])continue;
+  const a=db.sheets[key],b=db.sheets[t.id];
+  db.sheets[key]={version:Math.max(a?.version||0,b.version)+1,rows:[...(a?.rows||[]),...b.rows]};
+  delete db.sheets[t.id];
+ }
+ return db}
 async function load(env){let row=await env.DB.prepare('SELECT revision, data FROM workspace_state WHERE id = 1').first();if(!row){await env.DB.prepare('INSERT OR IGNORE INTO workspace_state (id, revision, data) VALUES (1, 0, ?)').bind(JSON.stringify(seed())).run();row=await env.DB.prepare('SELECT revision, data FROM workspace_state WHERE id = 1').first()}if(!row)err(503,'Unable to initialize workspace.');return {db:ensureDepartments(JSON.parse(row.data)),revision:Number(row.revision)}}
 const pBy=(db,id)=>db.people.find(p=>p.id===Number(id)),tBy=(db,id)=>db.teams.find(t=>t.id===Number(id)),wBy=(db,id)=>db.tasks.find(t=>t.id===Number(id));
 const personTeams=p=>p?(p.teamIds?.length?p.teamIds:[p.team]):[],workTeam=(db,w)=>w?.teamId||pBy(db,w?.emp)?.team;
@@ -98,10 +107,13 @@ function saveTargetEntries(db,m,x,submit){
  if(submit){if(!targetProgress(db,plan).proofComplete)err(400,'Complete and upload works for every target category before submitting.');let auto=posterAutomaticUnits(db,plan);for(let e of auto.entries)if(!used.has(e.workId+'|'+e.fileId))plan.entries.push(e);plan.submittedAt=iso()}
  db.targetMonths=db.targetMonths.filter(t=>!(t.emp===emp&&t.month===month));db.targetMonths.push(plan)
 }
+function studioKey(db,team){return Math.min(...db.teams.filter(t=>t.name===team.name).map(t=>t.id))}
 function saveTeamSheet(db,m,x){
- const id=Number(x.teamId);
- if(!manager(m)||(!admin(m)&&m.team!==id))err(403,'You can only edit your own team sheet.');
- if(!Number.isSafeInteger(id)||!tBy(db,id)||!Array.isArray(x.rows)||x.rows.length>500)err(400,'Choose a team and up to 500 rows.');
+ const group=tBy(db,Number(x.teamId));
+ if(!group)err(400,'Select a team.');
+ const id=studioKey(db,group);
+ if(!manager(m)||(!admin(m)&&tBy(db,m.team)?.name!==group.name))err(403,'You can only edit your own team sheet.');
+ if(!Number.isSafeInteger(id)||!tBy(db,id)||!Array.isArray(x.rows)||x.rows.length>1000)err(400,'Choose a team and up to 1000 rows.');
  db.sheets??={};
  const version=db.sheets[id]?.version||0;
  if(x.version!==version)err(409,'This sheet changed. Reopen it before saving.');
@@ -123,11 +135,11 @@ function saveTeamSheet(db,m,x){
   if(row.date&&(!/^\d{4}-\d{2}-\d{2}$/.test(row.date)||!Number.isFinite(Date.parse(row.date))||new Date(row.date).toISOString().slice(0,10)!==row.date))err(400,'Choose a valid shoot date.');
   return row;
  });
- if(new TextEncoder().encode(JSON.stringify(rows)).length>700000)err(400,'Sheet is too large. Shorten the entries.');
+ if(new TextEncoder().encode(JSON.stringify(rows)).length>1400000)err(400,'Sheet is too large. Shorten the entries.');
  db.sheets[id]={version:version+1,rows};
 }
 async function action(env,db,m,kind,x,file,created,remove){
- if(kind==='saveTeamSheet')return saveTeamSheet(db,m,x);
+ if(kind==='saveStudioSheet')return saveTeamSheet(db,m,x);
  let w=x.id?wBy(db,x.id):null;
  if(['seen','status','submit','approve','changes','delete','editSubmission','deleteSubmission','removeSubmissionFile'].includes(kind)&&!seesWork(db,m,w))err(404,'Work not found.');
  if(kind==='addHead'||kind==='removeHead'){
