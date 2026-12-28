@@ -17,8 +17,8 @@ export async function authRoute(config,req){
   const url=new URL(req.url),path=url.pathname;
   const drive=path==='/connect-drive';
   const owner=session(config,req);
-  const allowed=config.FIREBASE_SERVICE_ACCOUNT_B64 && owner && owner.email===config.DESIGN_HUB_OWNER_EMAIL?.trim().toLowerCase();
-  if(drive&&!allowed)return new Response('Owner sign-in required.',{status:403});
+  const allowed=config.FIREBASE_SERVICE_ACCOUNT_B64 && owner && [config.DESIGN_HUB_OWNER_EMAIL,...String(config.DESIGN_HUB_ADDITIONAL_ADMIN_EMAILS||'').split(/[,;\s]+/)].some(email=>email?.trim().toLowerCase()===owner.email);
+  if(drive&&!allowed)return new Response('Admin sign-in required.',{status:403});
   if(drive||path==='/signin-with-google'||path==='/signin-with-chatgpt'){
     const state=b64(randomBytes(32)),verifier=b64(randomBytes(48));
     const auth=new URL('https://accounts.google.com/o/oauth2/v2/auth');
@@ -35,7 +35,7 @@ export async function authRoute(config,req){
   const me=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+tok.access_token}});const user=await me.json();
   if(!me.ok||user.email_verified!==true||!user.email||!user.sub)return new Response('A verified email is required.',{status:403});
   if(oauth.driveOwner){
-    if(!allowed||owner.sub!==oauth.driveOwner)return new Response('Owner sign-in required.',{status:403});
+    if(!allowed||owner.sub!==oauth.driveOwner)return new Response('Admin sign-in required.',{status:403});
     const {firebaseEnv}=await import('./firestore.js');
     const {connectDrive}=await import('./drive.js');
     try{
