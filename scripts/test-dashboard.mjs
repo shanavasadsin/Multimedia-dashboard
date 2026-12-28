@@ -207,7 +207,7 @@ assert(src.includes('newWorkNotice(unseenWorks().length)+extraWorkSection()'));
 assert(src.includes("+(isEmployee()?extraWorkSection():'')"));
 console.log('PASS: Compact Extra Work button at top of employee dashboard and My Works, self-only add form in both departments and labelled work rows.');
 const pdfCtx=vm.createContext({TextEncoder,Blob,Uint8Array,reportEmployeeId:'All',isEmployee:()=>false,people:()=>[{id:1,name:'Employee One',team:1},{id:2,name:'Employee Two',team:1}],team:()=>({name:'Studio'}),reportWorks:()=>[{id:1,emp:1,title:'Poster',workDate:'2026-12-22',status:'Completed',workType:'Poster'}],assignmentDay:t=>t.workDate,stat:(ts,s)=>ts.filter(t=>t.status===s).length,fmt:d=>d,submittedPreviewKind:()=>'',document:{createElement:()=>({getContext:()=>({fillRect(){},fillText(){},measureText:s=>({width:s.length*14})}),toBlob:cb=>cb(new Blob([new Uint8Array([255,216,255,217])],{type:'image/jpeg'}))})}});
-pdfCtx.activeDepartment='design';vm.runInContext(extract('const deptOf=', 'function setPreview('),pdfCtx);
+pdfCtx.allDb={targetMonths:[{emp:1,month:'2026-12',progress:{goal:11,done:2}}]};vm.runInContext(extract('function targetPersonPlan(', 'function targetMeter('),pdfCtx);pdfCtx.activeDepartment='design';vm.runInContext(extract('const deptOf=', 'function setPreview('),pdfCtx);
 vm.runInContext(extract('function submissionFiles(', 'function filePreview(')+extract('function monthlyReportGroups(', 'function csv('),pdfCtx);
 assert.equal(vm.runInContext('monthlyReportGroups().length',pdfCtx),2);
 pdfCtx.reportEmployeeId='1';assert.equal(vm.runInContext('monthlyReportGroups()[0].items.length',pdfCtx),1);

@@ -8,7 +8,7 @@ const env={
   return {
    first:async()=>row,
    bind(...args){return {first:async()=>sql.includes('FROM chat_messages WHERE id')?chatRows.find(r=>r.id===args[0])||null:row,all:async()=>({results:chatRows.filter(r=>r.thread===args[0]&&(args.length===1||r.id<args[1])).sort((a,b)=>b.id-a.id).slice(0,61)}),run:async()=>{
-    if(sql.startsWith('INSERT INTO chat_messages')){let [thread,sender_key,sender_name,body,file,created]=args,record={id:chatRows.length+1,thread,sender_key,sender_name,body,file,created};chatRows.push(record);return {meta:{changes:1,last_row_id:record.id}}}
+    if(sql.startsWith('INSERT INTO chat_messages')){let [thread,sender_key,sender_name,body,file,created]=args,record={id:(chatRows.at(-1)?.id||0)+1,thread,sender_key,sender_name,body,file,created};chatRows.push(record);return {meta:{changes:1,last_row_id:record.id}}}
     if(sql.startsWith('INSERT')){if(!row)row={revision:0,data:args[0]};return {meta:{changes:1}}}
     if(sql.startsWith('UPDATE')&&row.revision===args[1]){row={revision:row.revision+1,data:args[0]};return {meta:{changes:1}}}
     return {meta:{changes:0}};
@@ -147,6 +147,16 @@ assert.equal((await worker.fetch(req(b,voicePath),env)).headers.get('Content-Typ
  assert.equal(await media.text(),'movie');
  assert.equal((await worker.fetch(req(b,path),env)).status,403);
  assert.equal((await forward(a,group,clip.data.message.id,dm)).status,201);
+ env.DB.deleteChatMessage=async(thread,id,sender)=>{
+  const i=chatRows.findIndex(r=>r.id===id&&r.thread===thread&&r.sender_key===sender);
+  if(i<0)return false;
+  chatRows.splice(i,1);return true;
+ };
+ const remove=user=>api(user,'/api/chat?department=design','POST',JSON.stringify({thread:group,deleteId:clip.data.message.id}),'application/json');
+ assert.equal((await remove(videoEmail)).status,403);
+ assert.equal((await remove(a)).status,200);
+ assert.equal((await forward(a,group,clip.data.message.id,dm)).status,404);
+ delete env.DB.deleteChatMessage;
  delete env.DB.chatMessage;
  console.log('PASS: Private forwarding, studio access and video playback');
 }
