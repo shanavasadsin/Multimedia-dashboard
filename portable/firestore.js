@@ -40,7 +40,8 @@ export function workspaceStore(db) {
     });
   }
   // Limit compatibility to the worker's fixed operations. No client SQL runs.
-  return {async since(thread,id){
+  const inbox=root.collection('counters').doc('inbox');
+  return {async inbox(){return (await inbox.get()).data()||{}},async since(thread,id){
     const result=await messages(thread).orderBy('id').startAfter(id).limit(60).get();
     return result.docs.map(d=>d.data());
   },prepare(sql){
@@ -57,6 +58,9 @@ export function workspaceStore(db) {
         const seq=root.collection('counters').doc('messages');
         return db.runTransaction(async tx=>{
           const id=((await tx.get(seq)).get('last')||0)+1;
+          const prior=(await tx.get(inbox)).data()?.[thread];
+          const sent={...prior?.sent,[sender_key]:(prior?.sent?.[sender_key]||0)+1};
+          tx.set(inbox,{[thread]:{id,created,sender:sender_key,text:body?.slice(0,100)||'Attachment',total:(prior?.total||0)+1,sent}},{merge:true});
           tx.set(seq,{last:id});
           tx.create(messages(thread).doc(String(id)),{id,thread,sender_key,sender_name,body,file,created});
           return {meta:{last_row_id:id,changes:1}};
