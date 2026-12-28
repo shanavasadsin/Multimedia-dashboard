@@ -880,3 +880,18 @@ dialog.phone-drawer{background:var(--nav);overflow-y:auto}
 .phone-drawer nav .icon svg{width:17px;height:17px}
 .phone-drawer nav button.active{background:var(--ink);color:var(--surface);box-shadow:none}
 .phone-drawer nav .unread-count{margin-left:auto}
+
+.chat-shell #chatForm{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:0;padding:8px;position:relative;isolation:isolate}
+#chatForm::before{content:"";grid-area:1/1/2/-1;align-self:stretch;background:var(--soft);border-radius:25px;border:1px solid var(--line);z-index:-1}
+#chatForm:focus-within::before{border-color:var(--muted)}
+#chatForm .chat-compose-actions{display:contents}
+#chatForm .chat-compose-actions button{display:grid;place-items:center;background:transparent;border:0;color:var(--ink);width:46px;height:46px;padding:0;font-size:29px;font-weight:400;border-radius:50%}
+#chatForm [data-pick-file]{grid-area:1/1}
+#chatForm .chat-text-label{grid-area:1/2;margin:0}
+#chatForm #chatText{background:transparent;border:none;box-shadow:none;outline:none;padding:12px 2px;font-size:16px;font-weight:400;resize:none;width:100%}
+#chatForm .chat-mic,#chatForm .chat-send.primary{grid-area:1/3}
+#chatForm .chat-send.primary{display:none;margin:3px;height:40px;padding:0 14px}
+#chatForm:has(#chatText:not(:placeholder-shown),.selected-chat-file:not([hidden]),.chat-voice-panel:not([hidden])) .chat-mic{display:none}
+#chatForm:has(#chatText:not(:placeholder-shown),.selected-chat-file:not([hidden]),.chat-voice-panel:not([hidden])) .chat-send.primary{display:block}
+#chatForm .chat-hint{display:none}
+#chatForm :is(.selected-chat-file,.chat-voice-panel):not([hidden]){margin-top:8px}
