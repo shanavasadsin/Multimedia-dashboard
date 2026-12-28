@@ -165,23 +165,25 @@ function openTeamSheet(id){
  display('<section class="team-sheet"><div class="sheet-top"><div><h2>'+esc(current.name)+' · Team Sheet</h2><span class="sub" id="sheetCount"></span></div><button data-exit aria-label="Close team sheet">×</button></div>'+
  '<div class="sheet-tools">'+tabs.map(t=>'<button data-sheet-tab="'+t.id+'" aria-pressed="'+(t.id===current.id)+'">'+esc(deptName(deptOf(t)))+'</button>').join('')+
  '<input type="search" placeholder="Search rows" aria-label="Search rows"><select aria-label="Filter status">'+options(['All statuses','Pending','In progress','Completed','On hold'],'All statuses')+'</select>'+
+ '<label style="display:flex;align-items:center;gap:7px">Date <input style="flex:none;width:155px" type="date" aria-label="Filter by date"></label><button data-clear-date hidden>Clear date</button>'+
  (editable?'<button data-append>＋ Add row</button>':'<strong>View only</strong>')+'</div>'+
  '<datalist id="sheetPeople">'+options(peopleList,'')+'</datalist><datalist id="sheetTypes">'+options(['Ad','Poster','Carousel','Video','Reel','Shoot'],'')+'</datalist>'+
  '<div class="sheet-scroll"><div role="table" aria-label="Team sheet" style="--columns:'+layout+'"><div class="sheet-row sheet-labels" role="row"><span>#</span>'+headers+'</div><div id="sheetRows" role="rowgroup"></div></div><p class="empty" hidden>No matching rows.</p></div>'+
  '<div class="sheet-bottom"><span role="status">'+(editable?'Edit cells directly. Save changes before leaving.':'Only this team’s incharge and Team Heads can edit.')+'</span>'+(editable?'<button class="primary" data-save>Save changes</button>':'')+'</div></section>');
  const panel=modal.querySelector('.team-sheet'),body=panel.querySelector('#sheetRows'),info=panel.querySelector('[role=status]');
- const search=panel.querySelector('[type=search]'),filter=panel.querySelector('.sheet-tools select');
+ const search=panel.querySelector('[type=search]'),filter=panel.querySelector('.sheet-tools select'),day=panel.querySelector('.sheet-tools [type=date]');
  let dirty=false,saving=false;
  const entries=()=>Array.from(body.children);
  const read=el=>Object.fromEntries([...el.querySelectorAll('[name]')].map(f=>[f.name,f.value.trim()]));
- const filled=row=>sheetFields.some(([k])=>k!=='status'&&row[k])||row.status!=='Pending';
+ const filled=row=>sheetFields.some(([k])=>k!=='status'&&k!=='date'&&row[k])||row.status!=='Pending';
  function refresh(apply=false){
+  panel.querySelector('[data-clear-date]').hidden=!day.value;
   let total=0,done=0;
   for(const el of entries()){
    const r=read(el);
-   if(filled(r)){total++;if(r.status==='Completed')done++}
    el.dataset.state=r.status;
-   if(apply)el.hidden=(filter.selectedIndex>0&&r.status!==filter.value)||!Object.values(r).join(' ').toLowerCase().includes(search.value.trim().toLowerCase());
+   if(apply)el.hidden=(day.value!==''&&r.date!==day.value)||(filter.selectedIndex>0&&r.status!==filter.value)||!Object.values(r).join(' ').toLowerCase().includes(search.value.trim().toLowerCase());
+   if(!el.hidden&&filled(r)){total++;if(r.status==='Completed')done++}
   }
   panel.querySelector('#sheetCount').textContent=done+' completed / '+total+' tasks';
   panel.querySelector('.empty').hidden=entries().some(e=>!e.hidden);
@@ -197,7 +199,7 @@ function openTeamSheet(id){
  modal.onclose=()=>{modal.oncancel=null;modal.onclose=null};
  function changed(){dirty=true;info.textContent='Unsaved changes';refresh()}
  panel.oninput=e=>{
-  if(e.target===search||e.target===filter){refresh(true);return}
+  if(e.target===search||e.target===filter||e.target===day){refresh(true);return}
   if(!editable)return;
   if(e.target.name==='link'){
    const a=e.target.nextElementSibling,url=safeLink(e.target.value);
@@ -209,13 +211,14 @@ function openTeamSheet(id){
   e.stopPropagation();
   const button=e.target.closest('button');if(!button||saving)return;
   const d=button.dataset;
+  if('clearDate' in d){day.value='';refresh(true);return}
   if('exit' in d){if(leave())modal.close();return}
   if(d.sheetTab){if(+d.sheetTab!==current.id&&leave())openTeamSheet(d.sheetTab);return}
   if(!editable)return;
   if('append' in d){
    if(body.children.length>=500){info.textContent='Maximum 500 rows per sheet.';return}
    search.value='';filter.selectedIndex=0;
-   body.insertAdjacentHTML('beforeend',sheetRow({},body.children.length+1,true));
+   body.insertAdjacentHTML('beforeend',sheetRow({date:day.value},body.children.length+1,true));
    refresh(true);body.lastElementChild.querySelector('input').focus();
   }else if('drop' in d){
    const row=button.closest('.sheet-row');
@@ -226,7 +229,7 @@ function openTeamSheet(id){
    for(const el of entries()){
     const row=read(el);if(!filled(row))continue;
     const invalid=!row.task?'task':row.link&&!safeLink(row.link)?'link':'';
-    if(invalid){search.value='';filter.selectedIndex=0;refresh(true);el.querySelector('[name='+invalid+']').focus();info.textContent=invalid==='task'?'Enter a task for this row.':'Enter an HTTP or HTTPS link.';return}
+    if(invalid){search.value='';day.value='';filter.selectedIndex=0;refresh(true);el.querySelector('[name='+invalid+']').focus();info.textContent=invalid==='task'?'Enter a task for this row.':'Enter an HTTP or HTTPS link.';return}
     rows.push(row);
    }
    if(!dirty){info.textContent='No changes to save.';return}
