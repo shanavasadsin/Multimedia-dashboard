@@ -895,3 +895,26 @@ dialog.phone-drawer{background:var(--nav);overflow-y:auto}
 #chatForm:has(#chatText:not(:placeholder-shown),.selected-chat-file:not([hidden]),.chat-voice-panel:not([hidden])) .chat-send.primary{display:block}
 #chatForm .chat-hint{display:none}
 #chatForm :is(.selected-chat-file,.chat-voice-panel):not([hidden]){margin-top:8px}
+.chat-shell .chat-message{max-width:min(calc(100% - 40px),540px)}
+.chat-shell .chat-message .chat-bubble{position:relative;padding-right:34px;min-height:40px}
+.chat-bubble :is(.msg-arrow,.quick-react){position:absolute;display:grid;place-items:center;width:32px;height:32px;border:none;background:transparent;padding:0;color:inherit;opacity:.74;border-radius:50%}
+.chat-bubble .msg-arrow{right:1px;top:4px}
+.chat-bubble .quick-react{left:calc(100% + 3px);top:50%;transform:translateY(-50%);color:var(--muted)}
+.mine .chat-bubble .quick-react{left:auto;right:calc(100% + 3px)}
+.msg-pop{position:fixed;inset:auto;margin:0;background:var(--surface);border:1px solid var(--line);box-shadow:0 6px 26px #0003;border-radius:18px;padding:5px;max-width:calc(100vw - 16px);max-height:90dvh;overflow:auto}
+.msg-pop:popover-open{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-radius:28px}
+.msg-pop.more{grid-template-columns:repeat(6,minmax(0,1fr));border-radius:18px}
+.msg-pop.menu{grid-template-columns:1fr;width:196px;border-radius:16px}
+.msg-pop button{display:flex;align-items:center;justify-content:center;min-width:0;padding:0;width:min(12vw,42px);height:42px;background:none;border:0;color:var(--ink);font-size:23px;border-radius:50%}
+.msg-pop.menu button{width:100%;justify-content:flex-start;gap:12px;padding:0 14px;font-size:15px;border-radius:10px}
+.msg-pop.menu span{font-size:20px;width:22px}
+.msg-pop button:hover,.msg-pop button[aria-pressed=true],.chat-bubble :is(.msg-arrow,.quick-react):hover{background:var(--soft);opacity:1}
+.msg-pop [data-act=delete]{color:#d94c55}
+.msg-reactions{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.msg-reactions button{border-radius:18px;padding:3px 7px;font-size:13px}
+.msg-reactions button[aria-pressed=true]{border-color:#438e77}
+.chat-quote,.reply-draft{overflow-wrap:anywhere;border-left:3px solid #42987f;background:#8882;padding:7px 10px;border-radius:7px;font-size:13px;margin-bottom:6px}
+#chatForm:has(.reply-draft){grid-template-rows:auto auto}
+#chatForm .reply-draft{grid-area:1/1/2/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+#chatForm:has(.reply-draft)::before,#chatForm:has(.reply-draft) :is([data-pick-file],.chat-text-label,.chat-mic,.chat-send.primary){grid-row:2/3}
+.chat-shell .pin-strip{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none;border-radius:0;font-size:13px}

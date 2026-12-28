@@ -753,7 +753,26 @@ async function refreshInbox(){
   const revision=currentChat()?.last?.revision||0;
   chatDirectory=v;
   if(chatThread&&currentChat()&&(currentChat().last?.revision||0)>revision){
-   chatReadVersion++;chatMessages=[];chatMessagesDraw();await loadChatMessages(false,true);
+   drawPin();
+   const ids=chatMessages.map(m=>m.id),thread=chatThread;
+   if(ids.length){
+    const response=await fetch(chatEndpoint('&thread='+encodeURIComponent(thread)),{cache:'no-store'});
+    if(response.ok){
+     const data=await response.json();
+     if(thread===chatThread&&page==='Chat'){
+      const latest=new Map(data.messages.map(x=>[x.id,x]));
+      for(const id of ids){
+       const bubble=$('#bubble-'+id),i=chatMessages.findIndex(x=>x.id===id);
+       if(i<0)continue;
+       if(latest.has(id)){
+        const updated=latest.get(id);
+        if(JSON.stringify(updated)!==JSON.stringify(chatMessages[i])&&bubble)bubble.outerHTML=chatBubble(updated);
+        chatMessages[i]=updated;
+       }else if(!data.hasOlder||id>=data.messages[0]?.id){bubble?.closest('article')?.remove();chatMessages.splice(i,1)}
+      }
+     }
+    }
+   }
   }
   if(chatThread&&!currentChat()){chatThread='';chatMessages=[];chatThreadDraw()}
   markChatRead();chatListDraw();
@@ -761,14 +780,68 @@ async function refreshInbox(){
 }
 function chatAttachment(m){let f=m.attachment;if(!f)return '';let href='/api/chat/file?id='+encodeURIComponent(m.id)+'&amp;thread='+encodeURIComponent(chatThread)+'&amp;department='+encodeURIComponent(activeDepartment),type=String(f.type||'').split(';')[0].toLowerCase(),image=['image/png','image/jpeg','image/webp','image/gif','image/avif'].includes(type),audio=chatAudioTypes.includes(type);return '<div class="chat-attachment">'+(image?'<img loading="lazy" src="'+href+'&amp;preview=1" alt="'+esc(f.name)+'">':['video/mp4','video/webm','video/quicktime'].includes(type)?'<video controls playsinline preload="none" src="'+href+'&amp;preview=1"></video>':audio?'<div class="chat-voice-message"><span class="voice-label">Voice / audio message</span><audio controls preload="none" src="'+href+'&amp;preview=1" aria-label="Play audio message"></audio></div>':'')+'<a href="'+href+'" download class="chat-file"><span aria-hidden="true">▤</span><span><strong>'+esc(f.name)+'</strong><small>'+esc(fileSizeLabel(f.size))+' · Download</small></span><span aria-hidden="true">↓</span></a></div>'}
 function chatTime(d){let date=new Date(d);return Number.isNaN(date.getTime())?'':date.toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}
-function chatMessagesDraw(scroll='bottom'){let list=$('#chatMessages');if(!list)return;let oldHeight=list.scrollHeight,oldTop=list.scrollTop,nearBottom=oldHeight-oldTop-list.clientHeight<100;list.innerHTML=(chatHasOlder?'<div class="chat-older"><button data-chat-older>Load older messages</button></div>':'')+(chatMessages.length?chatMessages.map(m=>'<article class="chat-message '+(m.mine?'mine':'')+'"><div class="chat-meta"><strong>'+esc(m.mine?'You':m.sender)+'</strong><time>'+esc(chatTime(m.created))+'</time></div><div class="chat-bubble">'+(m.text?'<p>'+messageLinks(m.text)+'</p>':'')+chatAttachment(m)+'</div><div class="message-tools"><button type="button" data-forward-message="'+m.id+'">↪ Forward</button>'+(m.mine?'<button type="button" data-delete-message="'+m.id+'">Delete</button>':'')+'</div></article>').join(''):'<div class="chat-no-thread"><h3>No messages yet</h3><p class="sub">Send the first message or share a file.</p></div>');if(scroll==='older')list.scrollTop=list.scrollHeight-oldHeight+oldTop;else if(scroll==='bottom'||nearBottom)list.scrollTop=list.scrollHeight}
+function chatBubble(m){
+ const quote=m.reply?'<div class="chat-quote"><b>'+esc(m.reply.sender)+'</b><br>'+esc(m.reply.text)+'</div>':'';
+ const reactions=Object.entries(m.reactions||{}).map(([emoji,n])=>'<button data-chat-emoji="'+esc(emoji)+'" data-msg="'+m.id+'" aria-pressed="'+(emoji===m.reaction)+'">'+esc(emoji)+(n>1?' '+n:'')+'</button>').join('');
+ return '<div class="chat-bubble" id="bubble-'+m.id+'"><button class="quick-react" data-popup="react" data-msg="'+m.id+'" aria-label="React to message"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M7 14q5 7 10 0M8 9h2m4 0h2"/></svg></button><button class="msg-arrow" data-popup="menu" data-msg="'+m.id+'" aria-label="Message options"><svg width="17" height="17" viewBox="0 0 16 16"><path d="M3 6l5 5 5-5" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>'+quote+(m.text?'<p>'+messageLinks(m.text)+'</p>':'')+chatAttachment(m)+(m.starred?'<span title="Starred">★</span>':'')+(reactions?'<div class="msg-reactions">'+reactions+'</div>':'')+'</div>';
+}
+function showMessageMenu(anchor,m,mode){
+ const thread=chatThread,rect=anchor.getBoundingClientRect(),pop=document.createElement('div');
+ const pin=currentChat()?.last?.pin?.id===m.id;
+ pop.className='msg-pop '+mode;pop.setAttribute('popover','auto');
+ const actions=[['reply','↩','Reply'],['copy','▢','Copy'],['react','☺','React'],['forward','↪','Forward'],['pin','⚑',pin?'Unpin':'Pin'],['star','☆',m.starred?'Unstar':'Star']];
+ if(m.mine)actions.push(['delete','⌫','Delete']);
+ pop.innerHTML=mode==='menu'?actions.map(([key,icon,label])=>'<button data-act="'+key+'"><span aria-hidden="true">'+icon+'</span>'+label+'</button>').join(''):
+ (mode==='more'?['🔥','👏','😍','🎉','💯','👌','😅','🤔','🙌','✅','👀','💪']:['👍','❤️','😂','😮','😢','🙏']).map(e=>'<button data-emoji="'+e+'" aria-pressed="'+(m.reaction===e)+'">'+e+'</button>').join('')+(mode==='more'?'':'<button data-act="more" aria-label="More reactions">+</button>');
+ app.append(pop);
+ pop.ontoggle=()=>{if(!pop.matches(':popover-open'))pop.remove()};
+ pop.showPopover();
+ pop.style.left=Math.max(8,Math.min(innerWidth-pop.offsetWidth-8,rect.left-pop.offsetWidth/2))+'px';
+ pop.style.top=Math.max(8,Math.min(innerHeight-pop.offsetHeight-8,rect.top>pop.offsetHeight+10?rect.top-pop.offsetHeight-6:rect.bottom+6))+'px';
+ pop.onclick=async event=>{
+  const b=event.target.closest('button');if(!b)return;
+  pop.hidePopover();if(chatThread!==thread||page!=='Chat')return;
+  const a=b.dataset.act;
+  if(a==='more'||a==='react')return showMessageMenu(anchor,m,a);
+  if(a==='forward')return forwardDialog(m.id);
+  if(a==='delete')return deleteSentMessage(m.id);
+  if(a==='copy'){
+   try{await navigator.clipboard.writeText(m.text||m.attachment?.name||'');notify(m.text?'Message copied':'File name copied')}catch{notify('Clipboard access unavailable')}
+   return;
+  }
+  if(a==='reply'){
+   const form=$('#chatForm');form.querySelector('.reply-draft')?.remove();
+   form.insertAdjacentHTML('afterbegin','<div class="reply-draft"><input type="hidden" name="replyId" value="'+m.id+'"><span><b>Reply to '+esc(m.mine?'yourself':m.sender)+'</b><br>'+esc((m.text||m.attachment?.name||'').slice(0,120))+'</span><button type="button" aria-label="Cancel reply">×</button></div>');
+   form.querySelector('.reply-draft button').onclick=e=>e.currentTarget.parentElement.remove();$('#chatText').focus();return;
+  }
+  await changeMessage(m,a||'react',a==='pin'?!pin:a==='star'?!m.starred:b.dataset.emoji);
+ };
+}
+async function changeMessage(m,action,value){
+ const thread=chatThread;
+ if(action==='react'&&m.reaction===value)value='';
+ try{
+  const r=await fetch(chatEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({thread,id:m.id,action,value})}),v=await r.json();
+  if(!r.ok)throw Error(v.error||'Update failed');
+  if(thread!==chatThread||page!=='Chat')return;
+  const i=chatMessages.findIndex(x=>x.id===m.id);
+  if(i>=0){chatMessages[i]=v.message;const bubble=$('#bubble-'+m.id);if(bubble)bubble.outerHTML=chatBubble(v.message)}
+  if(action==='pin')await refreshInbox();
+ }catch(e){notify(e.message)}
+}
+function drawPin(){
+ const target=$('#chatMain'),pin=currentChat()?.last?.pin;
+ target?.querySelector('.pin-strip')?.remove();
+ if(pin&&target)target.querySelector('.chat-thread-header')?.insertAdjacentHTML('afterend','<button class="pin-strip" data-pin-jump="'+pin.id+'">⚑ Pinned · '+esc(pin.text)+'</button>');
+}
+function chatMessagesDraw(scroll='bottom'){let list=$('#chatMessages');if(!list)return;let oldHeight=list.scrollHeight,oldTop=list.scrollTop,nearBottom=oldHeight-oldTop-list.clientHeight<100;list.innerHTML=(chatHasOlder?'<div class="chat-older"><button data-chat-older>Load older messages</button></div>':'')+(chatMessages.length?chatMessages.map(m=>'<article class="chat-message '+(m.mine?'mine':'')+'"><div class="chat-meta"><strong>'+esc(m.mine?'You':m.sender)+'</strong><time>'+esc(chatTime(m.created))+'</time></div>'+chatBubble(m)+'</article>').join(''):'<div class="chat-no-thread"><h3>No messages yet</h3><p class="sub">Send the first message or share a file.</p></div>');if(scroll==='older')list.scrollTop=list.scrollHeight-oldHeight+oldTop;else if(scroll==='bottom'||nearBottom)list.scrollTop=list.scrollHeight}
 function chatThreadDraw(){let target=$('#chatMain'),c=currentChat();if(!target)return;target.closest('.chat-shell')?.classList.toggle('thread-open',!!c);if(!c){target.innerHTML='<div class="chat-no-thread"><span class="empty-art" aria-hidden="true">'+icons.Chat+'</span><h3>Select a conversation</h3><p class="sub">Start a private message or open a group.</p></div>';return}target.innerHTML='<header class="chat-thread-header"><button data-chat-back aria-label="Back to chats">‹</button><span class="avatar">'+esc(c.kind==='group'?'#':initials(c.name))+'</span><div><h2>'+esc(c.name)+'</h2><p class="sub">'+esc(c.subtitle)+(c.kind==='personal'?' · Private conversation':'')+'</p></div><button data-chat-refresh aria-label="Refresh messages" title="Refresh messages">↻</button></header><div id="chatMessages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation messages"></div><form id="chatForm" class="chat-composer"><label class="field chat-text-label"><span class="sr-only">Message</span><textarea id="chatText" name="text" rows="1" maxlength="4000" placeholder="Type a message…">'+esc(chatDrafts[chatThread]||'')+'</textarea></label><div id="chatVoicePanel" class="chat-voice-panel" hidden></div><div class="chat-compose-actions"><button type="button" data-chat-voice class="chat-mic" aria-label="Record voice message" title="Record voice message"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button><div class="chat-attach-label"><button type="button" data-pick-file="" aria-label="Upload file" title="Upload file · Up to 20 MB">+</button><input name="attachment" hidden type="file" aria-label="Attach file"></div></div><button class="primary chat-send" type="submit">Send</button><div class="selected-chat-file" hidden><span></span><button type="button" data-clear-file>Remove</button></div><p class="note chat-hint">Up to 20 MB per file. Share a link for larger files.</p></form>';const input=target.querySelector('[name=attachment]'),chosen=target.querySelector('.selected-chat-file');
  input.onchange=()=>{
   let file=input.files[0];
   if(file&&(!file.size||file.size>20*1024*1024)){notify('Choose a non-empty file up to 20 MB.');input.value='';file=null}
   chosen.hidden=!file;chosen.querySelector('span').textContent=file?file.name+' · '+fileSizeLabel(file.size):'';
  };
- chatMessagesDraw()}
+ drawPin();chatMessagesDraw()}
 function voiceTime(ms){let sec=Math.floor(ms/1000);return String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0')}
 function voiceTracksOff(v){v.stream?.getTracks().forEach(t=>t.stop());clearInterval(v.timer);v.timer=null}
 function cancelChatVoice(announce=false){let v=chatVoice;if(!v)return;chatVoice=null;v.cancelled=true;if(v.recorder&&v.recorder.state!=='inactive')try{v.recorder.stop()}catch{}voiceTracksOff(v);if(v.url)URL.revokeObjectURL(v.url);drawChatVoice();if(announce)notify('Unsent voice recording discarded.')}
@@ -779,7 +852,7 @@ async function startChatVoice(){if(chatVoice||chatSending||!currentChat()||previ
 async function loadChatDirectory(){if(previewMode||page!=='Chat')return;let scope=accountRole+':'+activeDepartment;if(chatScope!==scope){chatScope=scope;chatDirectory=null;chatThread='';chatMessages=[];chatHasOlder=false;chatError='';chatTab='personal';chatReadVersion++}try{let r=await fetch(chatEndpoint(),{cache:'no-store'}),v=await r.json();if(page!=='Chat'||scope!==chatScope)return;if(!r.ok)throw Error(v.error||'Chat unavailable.');chatDirectory=v;chatError='';if(chatWorkIntent){let intent=chatWorkIntent;chatWorkIntent=null;let contact=v.personal.find(c=>c.thread===intent.thread);if(contact){chatDrafts[contact.thread]=workChatDraft(intent.mention,chatDrafts[contact.thread]);await selectChatThread(contact.thread);let input=$('#chatText');if(page==='Chat'&&chatThread===contact.thread&&input){input.focus();input.setSelectionRange(input.value.length,input.value.length)}return}notify('The assigner is no longer available in personal chat.');chatThread='';chatListDraw();chatThreadDraw();return}if(!v.personal.length&&chatTab==='personal')chatTab='group';if(!currentChat())chatThread='';chatListDraw();chatThreadDraw();if(chatThread)await loadChatMessages(false,true)}catch(e){if(page==='Chat'&&scope===chatScope){chatError=e.message||'Chat unavailable.';chatListDraw()}}}
 async function selectChatThread(thread){saveChatDraft();cancelChatVoice(true);chatThread=thread;chatReadVersion++;chatMessages=[];chatHasOlder=false;let c=currentChat();if(c)chatTab=c.kind;chatListDraw();chatThreadDraw();if(c)await loadChatMessages(false,true)}
 async function loadChatMessages(older=false,force=false){if(page!=='Chat'||previewMode||!chatThread||!currentChat()||chatLoading&&!force||document.hidden||!force&&[...document.querySelectorAll('#chatMessages audio,#chatMessages video')].some(a=>!a.paused&&!a.ended))return;let thread=chatThread,version=chatReadVersion,dept=activeDepartment;chatLoading=true;try{let before=older&&chatMessages.length?'&before='+encodeURIComponent(chatMessages[0].id):!force&&chatMessages.length?'&after='+encodeURIComponent(chatMessages.at(-1).id):'',r=await fetch(chatEndpoint('&thread='+encodeURIComponent(thread)+before),{cache:'no-store'}),v=await r.json();if(page!=='Chat'||thread!==chatThread||version!==chatReadVersion||dept!==activeDepartment)return;if(!r.ok){if(r.status===403){chatThread='';await loadChatDirectory();return}throw Error(v.error||'Could not load messages')}let merged=new Map(chatMessages.map(m=>[m.id,m]));for(let m of v.messages)merged.set(m.id,m);let next=[...merged.values()].sort((a,b)=>a.id-b.id),changed=next.length!==chatMessages.length||(older||chatMessages.length===0)&&chatHasOlder!==v.hasOlder;if(older||chatMessages.length===0)chatHasOlder=v.hasOlder;chatMessages=next;markChatRead();if(changed||force)chatListDraw();if(changed||force)chatMessagesDraw(older?'older':force?'bottom':'auto')}catch(e){if(force)notify(e.message||'Could not load messages')}finally{chatLoading=false}}
-async function sendChat(form,f){if(previewMode||chatSending||!currentChat()||chatVoice&&chatVoice.state!=='ready')return;let voice=chatVoice,text=String(f.get('text')||'').trim(),file=voice?.file||f.get('attachment');if(!text&&!file?.size){notify('Type a message or attach a file.');return}if(file?.size>20*1024*1024){notify('File exceeds 20 MB. Share a link instead.');return}let thread=chatThread,dept=activeDepartment,button=form.querySelector('[type=submit]');button.disabled=true;button.textContent=file?.size?'Uploading…':'Sending…';chatSending=true;drawChatVoice();try{let body,headers;if(file?.size){body=new FormData();body.append('thread',thread);body.append('text',text);body.append('file',file)}else{body=JSON.stringify({thread,text});headers={'Content-Type':'application/json'}}let r=await portableFetch(chatEndpoint(),{method:'POST',headers,body}),v=await r.json();if(!r.ok)throw Error(v.error||'Could not send message.');delete chatDrafts[thread];if(voice&&chatVoice===voice)cancelChatVoice();if(page==='Chat'&&chatThread===thread&&activeDepartment===dept){form.reset();form.querySelector('.selected-chat-file').hidden=true;let map=new Map(chatMessages.map(m=>[m.id,m]));map.set(v.message.id,v.message);chatMessages=[...map.values()].sort((a,b)=>a.id-b.id);chatMessagesDraw('bottom');await refreshInbox();await loadChatMessages(false,true)}else notify('Message sent')}catch(e){notify(e.message||'Message could not be sent.')}finally{chatSending=false;button.disabled=false;button.textContent='Send';drawChatVoice()}}
+async function sendChat(form,f){if(previewMode||chatSending||!currentChat()||chatVoice&&chatVoice.state!=='ready')return;let voice=chatVoice,text=String(f.get('text')||'').trim(),file=voice?.file||f.get('attachment');if(!text&&!file?.size){notify('Type a message or attach a file.');return}if(file?.size>20*1024*1024){notify('File exceeds 20 MB. Share a link instead.');return}let thread=chatThread,dept=activeDepartment,button=form.querySelector('[type=submit]');button.disabled=true;button.textContent=file?.size?'Uploading…':'Sending…';chatSending=true;drawChatVoice();try{let body,headers;if(file?.size){body=new FormData();body.append('thread',thread);body.append('text',text);body.append('file',file);if(f.get('replyId'))body.append('replyId',f.get('replyId'))}else{body=JSON.stringify({thread,text,replyId:f.get('replyId')});headers={'Content-Type':'application/json'}}let r=await portableFetch(chatEndpoint(),{method:'POST',headers,body}),v=await r.json();if(!r.ok)throw Error(v.error||'Could not send message.');delete chatDrafts[thread];if(voice&&chatVoice===voice)cancelChatVoice();if(page==='Chat'&&chatThread===thread&&activeDepartment===dept){form.reset();form.querySelector('.reply-draft')?.remove();form.querySelector('.selected-chat-file').hidden=true;let map=new Map(chatMessages.map(m=>[m.id,m]));map.set(v.message.id,v.message);chatMessages=[...map.values()].sort((a,b)=>a.id-b.id);chatMessagesDraw('bottom');await refreshInbox();await loadChatMessages(false,true)}else notify('Message sent')}catch(e){notify(e.message||'Message could not be sent.')}finally{chatSending=false;button.disabled=false;button.textContent='Send';drawChatVoice()}}
 
 let resourceQuery='';
 const resources=()=>allDb.resources||[];
@@ -1124,6 +1197,19 @@ async function exportMonthlyReport(button){
 }
 function csv(){let rows=[['Work',isEmployee()?'Assigned to':'Member','Team','Assigned by','Work date','Deadline','Priority','Status','Special day','Extra work'],...(page==='Reports'?reportWorks():works()).map(t=>[t.title,person(t.emp)?.name,team(workTeam(t))?.name,t.by,assignmentDay(t),t.date,t.priority,t.status,t.special?'Yes':'No',t.extra?'Yes':'No'])];let s=rows.map(row=>row.map(v=>'"'+String(v??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"').join(',')).join('\n');let u=URL.createObjectURL(new Blob([s],{type:'text/csv'}));let a=document.createElement('a');a.href=u;a.download='design-hub-'+(page==='Reports'?reportMode+'-'+reportPeriod():'works')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 document.addEventListener('click',async e=>{let b=e.target.closest('button');if(!b){let card=e.target.closest('[data-gallery-card]');if(card&&!e.target.closest('a'))showSubmittedPreview(card.dataset.galleryCard);return}let d=b.dataset;
+if(d.msg){
+ const msg=chatMessages.find(x=>x.id===Number(d.msg));if(!msg)return;
+ if(d.popup)showMessageMenu(b,msg,d.popup);else if(d.chatEmoji)await changeMessage(msg,'react',d.chatEmoji);
+ return;
+}
+if(d.pinJump){
+ const thread=chatThread;
+ while(chatHasOlder&&!chatLoading&&thread===chatThread&&!$('#bubble-'+d.pinJump)){
+  const first=chatMessages[0]?.id;await loadChatMessages(true,true);if(first===chatMessages[0]?.id)break;
+ }
+ if(thread===chatThread)$('#bubble-'+d.pinJump)?.scrollIntoView({block:'center'});
+ return;
+}
 if(d.phoneMenu!==undefined){
  const drawer=document.createElement('dialog');
  drawer.className='phone-drawer';drawer.setAttribute('aria-label','Workspace menu');
