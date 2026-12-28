@@ -261,7 +261,7 @@ async function chatDirectory(db,m,env,requested){
 }
 async function chatAccess(env,req,url){let u=identity(req);if(!u)err(401,'Sign in to access chat.');let {db}=await load(env),m=membership(db,u,env),dir=await chatDirectory(db,m,env,url.searchParams.get('department'));return {db,m,dir}}
 function requireThread(dir,thread){let found=[...dir.personal,...dir.groups].find(x=>x.thread===thread);if(!found)err(403,'You do not have access to this conversation.');return found}
-function publicMessage(row,mine){let file=row.file?JSON.parse(row.file):null;return {id:row.id,sender:row.sender_name,mine:row.sender_key===mine,text:row.body,created:row.created,attachment:file?{name:file.name,size:file.size,type:file.type}:null}}
+function publicMessage(row,mine){let file=row.file?JSON.parse(row.file):null;const counts={};for(const emoji of Object.values(row.reactions||{}))counts[emoji]=(counts[emoji]||0)+1;return {reply:row.reply||null,starred:!!row.stars?.includes(mine),reactions:counts,reaction:row.reactions?.[mine]||'',id:row.id,sender:row.sender_name,mine:row.sender_key===mine,text:row.body,created:row.created,attachment:file?{name:file.name,size:file.size,type:file.type}:null}}
 function workChatContacts(db,m,dir,id){let w=wBy(db,id);if(!employee(m)||!seesWork(db,m,w)||w.extra)err(404,'Assigned work not found.');let contacts=w.assignerKey?dir.personal.filter(c=>c.thread.split(':').includes(w.assignerKey)):dir.personal.filter(c=>lower(c.name)===lower(w.by)||lower(w.by)==='team leader'&&c.subtitle==='Management');return {contacts,mention:'Regarding work: '+w.title+' (#'+w.id+')'} }
 async function chatGet(req,env,url){let {db,m,dir}=await chatAccess(env,req,url),thread=url.searchParams.get('thread');if(url.searchParams.has('work'))return json(workChatContacts(db,m,dir,url.searchParams.get('work')));if(!thread){
  const allowed=[...dir.personal,...dir.groups];
@@ -269,7 +269,7 @@ async function chatGet(req,env,url){let {db,m,dir}=await chatAccess(env,req,url)
   const summaries=await env.DB.inbox();
   for(const item of allowed){
    const last=summaries[item.thread];
-   if(last)item.last={revision:last.revision||0,id:last.id,text:last.text,created:last.created,mine:last.sender===dir.mine,incoming:last.total-(last.sent?.[dir.mine]||0)};
+   if(last)item.last={pin:last.pin||null,revision:last.revision||0,id:last.id,text:last.text,created:last.created,mine:last.sender===dir.mine,incoming:last.total-(last.sent?.[dir.mine]||0)};
   }
  }
  return json({personal:dir.personal,groups:dir.groups,department:dir.department});
@@ -289,7 +289,20 @@ async function authorizedMessage(env,dir,id,source){
  requireThread(dir,row.thread);
  return row;
 }
-async function chatSend(req,env,url){let origin=req.headers.get('Origin');if(origin&&origin!==url.origin)err(403,'Invalid request origin.');let {m,dir}=await chatAccess(env,req,url);let body,file=null;let content=req.headers.get('content-type')||'';if(content.startsWith('multipart/form-data')){if(Number(req.headers.get('content-length')||0)>MAX+1024*1024)err(413,'File too large.');let form=await req.formData();body={thread:form.get('thread'),text:form.get('text')};file=form.get('file')}else{body=await req.json()}let thread=String(body.thread||'');requireThread(dir,thread);let text=String(body.text||'').trim();if(text.length>4000)err(400,'Message must be under 4,000 characters.');let created=[],attachment=null;
+async function chatSend(req,env,url){let origin=req.headers.get('Origin');if(origin&&origin!==url.origin)err(403,'Invalid request origin.');let {m,dir}=await chatAccess(env,req,url);let body,file=null;let content=req.headers.get('content-type')||'';if(content.startsWith('multipart/form-data')){if(Number(req.headers.get('content-length')||0)>MAX+1024*1024)err(413,'File too large.');let form=await req.formData();body={thread:form.get('thread'),text:form.get('text'),replyId:form.get('replyId')};file=form.get('file')}else{body=await req.json()}let thread=String(body.thread||'');requireThread(dir,thread);let text=String(body.text||'').trim();if(text.length>4000)err(400,'Message must be under 4,000 characters.');let created=[],attachment=null;
+ if(body.action!==undefined){
+  const {action,value}=body,id=Number(body.id);
+  if(!env.DB.chatAction||!Number.isSafeInteger(id)||id<1||!['star','pin','react'].includes(action))err(400,'Invalid action.');
+  if(action==='react'? !['','👍','❤️','😂','😮','😢','🙏','🔥','👏','😍','🎉','💯','👌','😅','🤔','🙌','✅','👀','💪'].includes(value):typeof value!=='boolean')err(400,'Invalid value.');
+  const row=await env.DB.chatAction(thread,id,dir.mine,action,value);
+  if(!row)err(404,'Message not found.');
+  return json({message:publicMessage(row,dir.mine)});
+ }
+ let reply=null;
+ if(body.replyId){
+  const original=await authorizedMessage(env,dir,Number(body.replyId),thread);
+  reply={id:original.id,sender:original.sender_name,text:(original.body||JSON.parse(original.file||'null')?.name||'Attachment').slice(0,160)};
+ }
  if(body.deleteId!==undefined){
   const row=await authorizedMessage(env,dir,Number(body.deleteId),thread);
   if(row.sender_key!==dir.mine)err(403,'Only the sender can delete this message.');
@@ -305,7 +318,7 @@ async function chatSend(req,env,url){let origin=req.headers.get('Origin');if(ori
   attachment=original.file?JSON.parse(original.file):null;
  }
  if(!text&&!file?.size&&!attachment)err(400,'Enter a message or choose a file.');
- try{attachment??=await storeFile(env,file,'chat',created);let row={thread,sender_key:dir.mine,sender_name:m.name,body:text,file:attachment?JSON.stringify(attachment):null,created:iso()};let result=await env.DB.prepare('INSERT INTO chat_messages (thread, sender_key, sender_name, body, file, created) VALUES (?, ?, ?, ?, ?, ?)').bind(row.thread,row.sender_key,row.sender_name,row.body,row.file,row.created).run();return json({message:publicMessage({...row,id:result.meta.last_row_id},dir.mine)},201)}catch(e){for(let id of created)await env.BUCKET.delete(id).catch(()=>{});throw e}
+ try{attachment??=await storeFile(env,file,'chat',created);let row={thread,sender_key:dir.mine,sender_name:m.name,body:text,file:attachment?JSON.stringify(attachment):null,created:iso()};let result=await env.DB.prepare('INSERT INTO chat_messages (thread, sender_key, sender_name, body, file, created) VALUES (?, ?, ?, ?, ?, ?)').bind(row.thread,row.sender_key,row.sender_name,row.body,row.file,row.created,...(env.DB.chatAction?[reply]:[])).run();return json({message:publicMessage({...row,reply,id:result.meta.last_row_id},dir.mine)},201)}catch(e){for(let id of created)await env.BUCKET.delete(id).catch(()=>{});throw e}
 }
 async function chatFile(req,env,url){let {db,m,dir}=await chatAccess(env,req,url),id=Number(url.searchParams.get('id'));if(!Number.isSafeInteger(id)||id<1)err(404,'File not found.');let row=await authorizedMessage(env,dir,id,url.searchParams.get('thread'));if(!row?.file)err(404,'File not found.');if(admin(m)){let other=await chatDirectory(db,m,env,dir.department==='design'?'video':'design');dir={personal:[...dir.personal,...other.personal],groups:[...dir.groups,...other.groups]}}requireThread(dir,row.thread);let f=JSON.parse(row.file),type=String(f.type||'').split(';')[0].toLowerCase(),audio=['video/mp4','video/webm','video/quicktime','audio/webm','audio/ogg','audio/mp4','audio/mpeg','audio/wav','audio/x-wav','audio/aac','audio/x-m4a'].includes(type),inline=url.searchParams.get('preview')==='1'&&(audio||['image/jpeg','image/png','image/webp','image/gif','image/avif'].includes(type)),size=Number(f.size)||0,range=null,rangeHeader=req.headers.get('Range');
 if(inline&&audio&&rangeHeader&&size){let match=/^bytes=(\d*)-(\d*)$/.exec(rangeHeader);if(!match||(!match[1]&&!match[2]))return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+size}});let start=match[1]?Number(match[1]):Math.max(0,size-Number(match[2])),end=match[1]&&match[2]?Math.min(size-1,Number(match[2])):size-1;if(start>=size||end<start||!Number.isSafeInteger(start)||!Number.isSafeInteger(end))return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+size}});range={offset:start,length:end-start+1}}
