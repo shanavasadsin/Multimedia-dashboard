@@ -1050,12 +1050,23 @@ async function exportMonthlyReport(button){
  if(monthlyExportBusy)return;
  const daily=reportMode==='daily',label=daily?'Daily':'Monthly';
  let groups=monthlyReportGroups(daily),month=reportPeriod();if(!month){notify('Select a date first');return}if(!groups.length){notify('No members to export');return}
+ if(daily){
+  const active=groups.filter(g=>g.items.length);
+  groups=active.length?active:[{name:groups.length===1?groups[0].name:'All members',teamName:'',items:[]}];
+ }
  monthlyExportBusy=true;button.disabled=true;button.textContent='Preparing PDF…';
  try{
-  let pdf=await makeMonthlyReport(groups,month,(done,total)=>{let b=document.querySelector('[data-export]');if(b&&page==='Reports'&&reportMode==='monthly')b.textContent='Preparing PDF '+done+'/'+total+'…'});
+  let pdf=await makeMonthlyReport(groups,month,(done,total)=>{let b=document.querySelector('[data-export]');if(b&&page==='Reports'&&reportPeriod()===month)b.textContent='Preparing PDF '+done+'/'+total+'…'});
   let url=URL.createObjectURL(pdf),a=document.createElement('a');
   let name=groups.length===1?groups[0].name.replace(/[\\/:*?"<>|]/g,'-').trim():'All members';
-  a.href=url;a.download=label+' Report - '+name+' - '+month+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);notify(label+' report PDF downloaded');
+  a.href=url;a.download=label+' Report - '+name+' - '+month+'.pdf';a.textContent='Download '+label+' PDF · '+month;
+  a.className='button-link';a.dataset.reportReady='';
+  const toolbar=document.querySelector('.report-toolbar');
+  if(toolbar&&reportPeriod()===month){
+   toolbar.querySelector('[data-report-ready]')?.remove();toolbar.append(a);
+  }else document.body.append(a);
+  a.click();if(!toolbar?.contains(a))a.remove();
+  setTimeout(()=>{a.remove();URL.revokeObjectURL(url)},120000);notify(label+' report PDF ready');
  }catch(e){console.error(e);notify('Could not create PDF. Please try again.')}
  finally{monthlyExportBusy=false;if(page==='Reports'){let b=document.querySelector('[data-export]');if(b){b.disabled=false;b.textContent=reportMode==='daily'?'Export daily PDF':'Export Monthly Report'}}}
 }
