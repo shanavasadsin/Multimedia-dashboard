@@ -53,7 +53,8 @@ vm.runInContext('assign()',ctx);
 assert.match(ctx.popup,/Assign to<select/);assert.match(ctx.popup,/name="workDate" type="date" required value="2026-12-23"/);assert.match(ctx.popup,/Team<select/);
 assert.match(ctx.popup,/Content<textarea/);assert.match(ctx.popup,/Reference URLs<textarea name="ref"/);
 assert.match(ctx.popup,/Work name<input name="title" required maxlength="150"/);
-for(const field of ['date','priority','special'])assert(!ctx.popup.includes('name="'+field+'"'));
+assert.match(ctx.popup,/name="special".*Special Day Poster/);
+for(const field of ['date','priority'])assert(!ctx.popup.includes('name="'+field+'"'));
 assert.match(ctx.popup, /name="file" type="file" multiple/);
 assert(ctx.popup.includes('Arun')&&ctx.popup.includes('Nisha'));
 console.log('PASS: New work form includes separate work name, employee, team, work date, content and reference URLs.');
@@ -220,7 +221,7 @@ const entries=pdfText.slice(xrefAt).split('\n').slice(3,14);entries.forEach((ent
 assert.match(src,/Export Monthly Report/);assert.match(src,/id="reportEmployee"/);assert.match(src,/Preparing PDF/);
 console.log('PASS: Monthly PDF employee scoping, summary and gallery page generation, PDF structure and byte offsets.');
 const employeeDetail=extract("}else if(page==='Members')", "}else if(page==='All Works'");
-assert.match(employeeDetail,/table\(pt,\{allowSubmit:true,showDate:true\}\)/);
+assert.match(employeeDetail,/table\(pt,\{allowSubmit:true,showDate:true,showDelete:true\}\)/);
 assert.match(vm.runInContext('table([{id:42,emp:1,title:"New design",status:"Pending"}],{allowSubmit:true})',ctx),/Submit work/);
 console.log('PASS: Individual employee Assigned works enables direct work submission.');
 pdfCtx.reportWorks=()=>[{id:1,emp:1,title:'Completed design',workDate:'2026-12-22',status:'Completed'}, {id:2,emp:1,title:'Pending design',workDate:'2026-12-22',status:'Pending'}];
@@ -372,3 +373,19 @@ assert(src.includes("isEmployee()?'Search my works':'Search work or member'"));
 console.log('PASS: Management member labels, both preview links and personal navigation.');
 
 assert(src.includes("location.origin+'/?portal=incharge'"));
+
+{
+ const scope=vm.createContext({ready:true,previewMode:false,isEmployee:()=>false,deptOf:t=>t.department,deptName:d=>d,personTeams:p=>[p.team],allDb:{people:[{id:1,name:'MUHSIN P',team:1}],teams:[{id:1,name:'Brand Studio',department:'design'},{id:2,name:'Brand Studio',department:'video'}]}});
+ vm.runInContext(extract('function directoryMatches(', 'function drawDirectory('),scope);
+ assert.equal(scope.directoryMatches(' muhsin ')[0].id,1);
+ assert.equal(scope.directoryMatches('brand studio').length,2);
+ assert.equal(scope.directoryMatches('pending works').length,0);
+ scope.isEmployee=()=>true;
+ assert.equal(scope.directoryMatches('Muhsin').length,0);
+ let listener,sent=0,desktop=true;
+ vm.runInNewContext(extract("document.addEventListener('keydown',e=>","document.addEventListener('submit',async e=>"),{document:{addEventListener:(_,fn)=>listener=fn},window:{matchMedia:()=>({matches:desktop})},previewMode:false,chatSending:false});
+ const evt={key:'Enter',target:{id:'chatText',value:'hello',form:{requestSubmit:()=>sent++}},preventDefault(){}};
+ listener(evt);listener({...evt,shiftKey:true});listener({...evt,isComposing:true});desktop=false;listener(evt);
+ assert.equal(sent,1);
+ console.log('PASS: Member and team lookup, mobile, composition and chat Enter');
+}

@@ -406,3 +406,19 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  assert.equal((await api(email)).status,403);
  console.log('PASS: Team Head grant, owner protection and removal');
 }
+
+{
+ const rev=(await api(who)).data.revision;
+ const goals=[{kind:'Video',count:1},{kind:'Own Concept Video',count:2}];
+ const plan=await act(who,'configureTarget',{emp:editor.id,month:'2026-12',unit:'works',goals},rev);
+ assert.equal(plan.status,200);
+ const work=extraVideo.data.db.tasks.find(t=>t.title==='Extra edit');
+ const upload=await act(videoEmail,'submit',{id:work.id,link:'https://example.com/concept'},plan.data.revision);
+ assert.equal(upload.status,200);
+ const saved=await act(videoEmail,'saveTarget',{month:'2026-12',entries:[{workId:work.id,fileId:'',kind:'Own Concept Video'}]},upload.data.revision);
+ assert.equal(saved.status,200);
+ const progress=saved.data.db.targetMonths.find(t=>t.emp===editor.id&&t.month==='2026-12').progress;
+ assert.deepEqual(progress.counts.map(g=>g.done),[0,1]);
+ assert.equal(progress.goal,3);
+ console.log('PASS: Separate video and own concept video counts');
+}
