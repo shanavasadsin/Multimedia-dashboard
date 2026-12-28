@@ -451,3 +451,17 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  assert.equal(combined[4],undefined);
  console.log('PASS: Studio sheet merges both departments');
 }
+{
+ const state=(await api(who)).data;
+ const data={teamId:1,version:state.db.sheets[1].version,grid:{title:'Shoot log',columns:[{label:'New name',width:316,kind:'text'},{label:'Notes',width:175,kind:'text'}],heights:[93,48]},rows:[['','Unassigned'],['Video','two\nlines']]};
+ assert.equal((await act(a,'saveStudioSheet',data,state.revision)).status,403);
+ assert.equal((await act(lead,'saveStudioSheet',{...data,teamId:2},state.revision)).status,403);
+ const result=await act(lead,'saveStudioSheet',data,state.revision);
+ assert.equal(result.status,200);
+ const sheet=(await api(who)).data.db.sheets[1];
+ assert.deepEqual(sheet.grid,data.grid);
+ assert.deepEqual(sheet.rows,data.rows);
+ assert.equal((await act(who,'saveStudioSheet',{...data,version:sheet.version,grid:{...data.grid,heights:[-5,60]}},result.data.revision)).status,400);
+ assert.equal((await act(who,'saveStudioSheet',{teamId:1,version:sheet.version,rows:[]},result.data.revision)).status,409);
+ console.log('PASS: Editable headings, independent values, layout, access and stale client protection');
+}
