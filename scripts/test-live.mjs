@@ -422,3 +422,23 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  assert.equal(progress.goal,3);
  console.log('PASS: Separate video and own concept video counts');
 }
+
+{
+ const rev=(await api(who)).data.revision;
+ const data={teamId:1,version:0,rows:[{task:'Design',type:'Ad',status:'Pending',link:'https://example.com/post',date:'2026-12-28'}]};
+ assert.equal((await act(a,'saveTeamSheet',data,rev)).status,403);
+ assert.equal((await act(lead,'saveTeamSheet',{...data,teamId:2},rev)).status,403);
+ assert.equal((await act(who,'saveTeamSheet',{...data,rows:[{...data.rows[0],link:'javascript:alert(1)'}]},rev)).status,400);
+ const created=await act(lead,'saveTeamSheet',data,rev);
+ assert.equal(created.status,200);
+ assert.equal((await api(who)).data.db.sheets[1].rows[0].task,'Design');
+ assert.equal((await api(a)).data.db.sheets,undefined);
+ assert.equal((await act(who,'saveTeamSheet',data,created.data.revision)).status,409);
+ data.version=1;data.rows[0].status='Completed';
+ const edited=await act(who,'saveTeamSheet',data,created.data.revision);
+ assert.equal(edited.status,200);
+ assert.equal((await api(lead)).data.db.sheets[1].rows[0].status,'Completed');
+ assert.equal((await act(who,'saveTeamSheet',{teamId:1,version:2,rows:[]},edited.data.revision)).status,200);
+ assert.equal((await api(who)).data.db.sheets[1].rows.length,0);
+ console.log('PASS: Team Sheet persistence, access controls, completion, unsafe links, conflict and removal');
+}
