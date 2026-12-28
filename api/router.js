@@ -28,7 +28,13 @@ export function makeHandler(config=process.env,envFactory=createEnv){
       const url=new URL(config.APP_ORIGIN);url.pathname=route;url.search=input.search;
       const headers=authenticatedHeaders(config,incoming);
       const req=new Request(url,{method:incoming.method,headers,...(incoming.body?{body:incoming.body,duplex:'half'}:{})});
-      const auth=await authRoute(config,req);if(auth)return auth;
+      let authConfig=config;
+      if(firebase&&session(config,req)&&['/connect-drive','/auth/callback'].includes(url.pathname)){
+        const row=await firebaseEnv(config).DB.prepare('SELECT revision, data FROM workspace_state WHERE id = 1').first();
+        const heads=row&&JSON.parse(row.data).teamHeads;
+        if(Array.isArray(heads))authConfig={...config,DESIGN_HUB_ADDITIONAL_ADMIN_EMAILS:heads.join(',')};
+      }
+      const auth=await authRoute(authConfig,req);if(auth)return auth;
       const identity=session(config,req);
       if(!identity && url.pathname==='/api/state')return Response.json({error:'Sign in to access Multimedia Hub.'},{status:401});
       const services=firebase?firebaseEnv(config):envFactory(config);
@@ -38,7 +44,7 @@ export function makeHandler(config=process.env,envFactory=createEnv){
         const response=await worker.fetch(req,services);
         if(!response.ok)return response;
         const state=await response.json();
-        if(state.role==='admin'&&identity.email===config.DESIGN_HUB_OWNER_EMAIL.trim().toLowerCase()){
+        if(state.role==='admin'){
           state.drive=drive?{email:drive.email,...await drive.usage().catch(()=>({error:true}))}:{};
         }
         return Response.json(state,{headers:{'Cache-Control':'no-store'}});
