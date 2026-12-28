@@ -37,7 +37,7 @@ function reviewContent(w,m){if(!w.submission||w.submission.state!=='Awaiting rev
 function photoDriveLink(value){if(!String(value||'').trim())return '';try{let u=new URL(String(value).trim());if(u.protocol==='https:'&&u.hostname==='drive.google.com'&&!u.username&&!u.password&&(/^\/file\/d\/[A-Za-z0-9_-]+(?:\/|$)/.test(u.pathname)||u.pathname==='/open'&&/^[A-Za-z0-9_-]+$/.test(u.searchParams.get('id')||'')||/^\/drive\/(?:u\/\d+\/)?folders\/[A-Za-z0-9_-]+(?:\/|$)/.test(u.pathname)))return u.href}catch{}err(400,'Enter a valid Google Drive file or folder share link (https://drive.google.com/...).')}
 const submissionFiles=w=>Array.isArray(w?.submission?.files)?w.submission.files:w?.submission?.fileId?[w.submission]:[];
 const referenceFiles=w=>Array.isArray(w?.references)?w.references:w?.file?.fileId?[w.file]:[];
-const targetKinds=['Poster','Own Concept Poster','Carousel','Video'];
+const targetKinds=['Poster','Own Concept Poster','Carousel','Video','Own Concept Video'];
 const validMonth=v=>typeof v==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(v);
 function ensureTargets(db){
  if(!Array.isArray(db.targetDefaults))db.targetDefaults=[];
@@ -47,7 +47,7 @@ function ensureTargets(db){
 }
 function targetPlan(db,emp,month){return db.targetMonths.find(t=>t.emp===emp&&t.month===month)||db.targetDefaults.filter(t=>t.emp===emp&&t.from<=month).sort((a,b)=>b.from.localeCompare(a.from))[0]||null}
 function targetWorkMonth(w){return (w.workDate||askDate(w.created||w.history?.[0]?.at)).slice(0,7)}
-function targetWorkKinds(db,w){return tBy(db,workTeam(db,w))?.department==='video'?['Video']:w.workType==='Carousel'?['Carousel']:['Poster','Own Concept Poster']}
+function targetWorkKinds(db,w){return tBy(db,workTeam(db,w))?.department==='video'?['Video','Own Concept Video']:w.workType==='Carousel'?['Carousel']:['Poster','Own Concept Poster']}
 function targetEligible(db,w,emp,month){return !!w&&w.emp===emp&&w.status==='Completed'&&w.submission&&w.submission.state!=='Changes requested'&&targetWorkMonth(w)===month&&(submissionFiles(w).length||w.submission.link)}
 function targetEntryValid(db,plan,entry){let w=wBy(db,entry.workId);if(!targetEligible(db,w,plan.emp,plan.month)||!plan.goals.some(g=>g.kind===entry.kind)||!targetWorkKinds(db,w).includes(entry.kind))return false;return plan.unit==='works'?entry.fileId==='':submissionFiles(w).length?submissionFiles(w).some(f=>f.fileId===entry.fileId):entry.fileId===''}
 function posterAutomaticUnits(db,plan){
@@ -80,7 +80,7 @@ function configureTarget(db,m,x){
  let goals=x.goals.map(g=>({kind:g.kind,count:Number(g.count)}));
  if(!goals.length||goals.length>targetKinds.length||new Set(goals.map(g=>g.kind)).size!==goals.length||goals.some(g=>!targetKinds.includes(g.kind)||!Number.isSafeInteger(g.count)||g.count<1||g.count>10000))err(400,'Enter valid positive target counts.');
  let available=personTeams(p).map(id=>tBy(db,id)?.department);
- if(goals.some(g=>g.kind==='Video'?!available.includes('video'):!available.includes('design')))err(400,'Choose targets for this member’s department.');
+ if(goals.some(g=>g.kind.endsWith('Video')?!available.includes('video'):!available.includes('design')))err(400,'Choose targets for this member’s department.');
  let existing=db.targetMonths.find(t=>t.emp===emp&&t.month===month),next={emp,month,unit,goals,entries:[]};
  if(existing&&existing.unit===unit)next.entries=existing.entries.filter(e=>goals.some(g=>g.kind===e.kind));
  if(existing&&existing.unit===unit&&JSON.stringify(existing.goals)===JSON.stringify(goals))next.submittedAt=existing.submittedAt;
