@@ -762,3 +762,57 @@ dialog:has(.team-sheet){width:min(1560px,97vw);max-width:97vw;padding:0;overflow
 [data-theme="dark"] :is(.completed,.target-done,.work-toggle.mark-complete){color:var(--mint)}
 [data-theme="dark"] .alert-panel .alert-head{background:#362820;color:#ffb587}
 [data-theme="dark"] .team-card .team-icon,[data-theme="dark"] .avatar{background:#282b40;color:#abc1ff}
+
+.book-tabs,.book-list,.book-item{display:flex;align-items:center;min-width:0}
+.book-tabs{background:var(--soft);border-bottom:1px solid var(--line);padding:0 8px;flex:none}
+.book-list{flex:1;overflow-x:auto;scrollbar-width:thin}
+.book-item{flex:none;border-right:1px solid var(--line)}
+.book-tabs button{flex:none;border:0;border-radius:0;background:transparent;font-size:14px;padding:11px 14px;color:var(--ink)}
+.book-tabs [data-rename-tab]{padding-left:4px}
+.book-tabs button:is([data-new-sheet],[data-scroll-tabs]){font-size:21px;padding:6px 12px}
+.book-item:has([aria-pressed=true]){background:#e2e8f8;box-shadow:inset 0 -3px #4166c6}
+.book-item button[aria-pressed=true],.book-item [data-rename-tab]{color:#264faf}
+.book-item input{width:160px;padding:6px;font-size:14px}
+[data-theme=dark] .book-tabs button{background:transparent}
+[data-theme=dark] .book-item:has([aria-pressed=true]){background:#26324a}
+[data-theme=dark] .book-item :is([aria-pressed=true],[data-rename-tab]){color:var(--accent)}
+.book-tabs button:hover{background:#80808020}
+
+/* Keep workspace notices clear of the floating assistant. */
+#toast{z-index:1000;bottom:calc(94px + env(safe-area-inset-bottom));max-width:min(450px,calc(100vw - 40px));overflow-wrap:anywhere;line-height:1.45}
+body:has(.chat-shell) #askWidget{display:none}
+.inbox-title{font-size:28px;margin:0 0 14px}
+.chat-shell.panel{grid-template-columns:minmax(265px,31%) minmax(0,1fr);height:clamp(480px,74dvh,860px);min-height:0;padding:0;overflow:hidden}
+.chat-shell .chat-sidebar,.chat-shell .chat-main{min-height:0;min-width:0;height:100%;display:flex;flex-direction:column}
+.chat-shell .chat-sidebar{padding:12px;gap:10px}
+#chatSearch{border-radius:22px;background:var(--soft);padding:11px 16px;color:var(--ink)}
+#chatList{display:flex;flex-direction:column;min-height:0;overflow:auto;max-height:none;gap:2px}
+.chat-shell #chatList .chat-contact{flex:none;min-width:0;width:100%;max-width:100%;padding:12px 8px;gap:9px;border:none;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink)}
+.chat-shell #chatList .chat-contact:hover{background:var(--soft)}
+.chat-shell #chatList .chat-contact.active{background:var(--mint-light);border-radius:12px}
+.chat-contact .contact-copy{flex:1;min-width:0;overflow:hidden}
+.chat-contact .contact-copy strong{font-size:14px}
+.chat-contact .contact-meta{display:grid;justify-items:end;gap:5px;font-size:11px;color:var(--muted)}
+.contact-meta b{background:#147961;color:white;padding:3px 6px;min-width:20px;text-align:center;border-radius:20px}
+#chatList .studio-chat .avatar{background:#167b66;color:white}
+#chatList .studio-chat strong{color:#176750}
+[data-theme=dark] #chatList .studio-chat strong{color:#87e8c0}
+.chat-shell .chat-messages{min-height:0;gap:10px;background:var(--soft)}
+.chat-shell .chat-bubble{border-radius:3px 16px 16px;background:var(--surface);color:var(--ink);padding:10px 14px}
+.chat-shell .mine .chat-bubble{border-radius:16px 3px 16px 16px;background:var(--mint-light);color:var(--ink)}
+.chat-shell .chat-composer{grid-template-columns:minmax(0,1fr) auto;align-items:end;background:var(--surface);padding:12px;gap:8px}
+.chat-shell .chat-composer textarea{border-radius:22px;min-height:44px;padding:11px 15px}
+.chat-shell .chat-compose-actions button.primary{border-radius:23px;min-height:44px;background:#147961;color:white;border:0}
+.chat-shell .chat-voice-panel,.chat-shell .chat-hint{grid-column:1/-1}
+.chat-shell [data-chat-back]{display:none}
+@media(max-width:720px){
+ .chat-shell.panel{grid-template-columns:1fr;height:72dvh;min-height:320px}
+ .chat-shell:not(.thread-open) .chat-main,.chat-shell.thread-open .chat-sidebar{display:none}
+ .chat-shell [data-chat-back]{display:block;font-size:22px;padding:5px 10px}
+ .chat-shell .chat-thread-header{padding:10px}
+ .chat-shell .chat-messages{padding:12px}
+ .chat-shell .chat-composer{padding:8px}
+ .chat-shell .chat-compose-actions{gap:0}
+ .chat-shell .chat-contact{max-width:100%;min-width:0}
+ #toast{left:12px;right:12px;max-width:none;bottom:calc(80px + env(safe-area-inset-bottom))}
+}
