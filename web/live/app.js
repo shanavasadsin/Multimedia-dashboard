@@ -155,15 +155,16 @@ function sheetRow(row,index,editable){
 function openTeamSheet(id){
  const current=allDb.teams.find(t=>t.id===Number(id));
  if(!current||isEmployee())return;
- const tabs=allDb.teams.filter(t=>t.name===current.name);
- const editable=!previewMode&&(isAdmin()||role==='lead:'+current.id);
- const saved=allDb.sheets?.[current.id]||{version:0,rows:[]};
- const peopleList=allDb.people.filter(p=>personTeams(p).includes(current.id)).map(p=>p.name);
+ const ids=allDb.teams.filter(t=>t.name===current.name).map(t=>t.id);
+ const studioId=Math.min(...ids);
+ const editable=!previewMode&&(isAdmin()||ids.some(id=>role==='lead:'+id));
+ const saved=allDb.sheets?.[studioId]||{version:0,rows:[]};
+ const peopleList=allDb.people.filter(p=>personTeams(p).some(id=>ids.includes(id))).map(p=>p.name);
  const layout='46px '+sheetFields.map(f=>f[2]+'px').join(' ')+(editable?' 44px':'');
  const headers=sheetFields.map(f=>'<span role="columnheader">'+f[1]+'</span>').join('');
  const display=html=>{modal.innerHTML=html;if(!modal.open)modal.showModal()};
  display('<section class="team-sheet"><div class="sheet-top"><div><h2>'+esc(current.name)+' · Team Sheet</h2><span class="sub" id="sheetCount"></span></div><button data-exit aria-label="Close team sheet">×</button></div>'+
- '<div class="sheet-tools">'+tabs.map(t=>'<button data-sheet-tab="'+t.id+'" aria-pressed="'+(t.id===current.id)+'">'+esc(deptName(deptOf(t)))+'</button>').join('')+
+ '<div class="sheet-tools">'+
  '<input type="search" placeholder="Search rows" aria-label="Search rows"><select aria-label="Filter status">'+options(['All statuses','Pending','In progress','Completed','On hold'],'All statuses')+'</select>'+
  '<label style="display:flex;align-items:center;gap:7px">Date <input style="flex:none;width:155px" type="date" aria-label="Filter by date"></label><button data-clear-date hidden>Clear date</button>'+
  (editable?'<button data-append>＋ Add row</button>':'<strong>View only</strong>')+'</div>'+
@@ -213,10 +214,10 @@ function openTeamSheet(id){
   const d=button.dataset;
   if('clearDate' in d){day.value='';refresh(true);return}
   if('exit' in d){if(leave())modal.close();return}
-  if(d.sheetTab){if(+d.sheetTab!==current.id&&leave())openTeamSheet(d.sheetTab);return}
+
   if(!editable)return;
   if('append' in d){
-   if(body.children.length>=500){info.textContent='Maximum 500 rows per sheet.';return}
+   if(body.children.length>=1000){info.textContent='Maximum 1000 rows per sheet.';return}
    search.value='';filter.selectedIndex=0;
    body.insertAdjacentHTML('beforeend',sheetRow({date:day.value},body.children.length+1,true));
    refresh(true);body.lastElementChild.querySelector('input').focus();
@@ -235,7 +236,7 @@ function openTeamSheet(id){
    if(!dirty){info.textContent='No changes to save.';return}
    saving=true;panel.inert=true;info.textContent='Saving…';
    try{
-    const result=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'saveTeamSheet',revision,data:{teamId:current.id,version:saved.version,rows}})});
+    const result=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'saveStudioSheet',revision,data:{teamId:studioId,version:saved.version,rows}})});
     const state=await result.json();
     if(!result.ok){info.textContent=state.error||'Could not save.';if(result.status===409)await loadShared(true);return}
     acceptState(state);render();saved.version++;saved.rows=rows;dirty=false;populate();info.textContent='Changes saved';
