@@ -167,7 +167,7 @@ function openTeamSheet(id){
  '<div class="sheet-tools"><input type="search" placeholder="Search rows" aria-label="Search rows"><select aria-label="Filter status">'+options(['All statuses',...statuses],'All statuses')+'</select>'+
  '<label>Date <input type="date" aria-label="Filter by date"></label><button data-clear hidden>Clear date</button>'+
  (edit?'<button data-row>＋ Add row</button><button data-col>＋ Add column</button>':'<strong>View only</strong>')+'</div>'+
- (edit?'<div class="sheet-colors" hidden><strong></strong><select aria-label="Apply color to"><option value="cell">This cell</option><option value="matches">Matching values</option></select>'+palette.map(color=>'<button type="button" style="background:'+color+'" data-color="'+color+'" aria-label="Apply '+color+'"></button>').join('')+'<input type="color" aria-label="Custom cell color"><button data-color="">Reset color</button><button data-menu>Dropdown settings</button><div class="menu-options" hidden><select aria-label="Dropdown location"><option>This cell</option><option>Whole column</option></select><select aria-label="Dropdown preset"><option>Custom</option><option>Status</option><option>Type</option><option>None</option></select><input aria-label="Dropdown choices" placeholder="Separate choices with commas"></div></div>':'')+
+ (edit?'<div class="sheet-colors" hidden><strong></strong><select aria-label="Apply color to"><option value="cell">This cell</option><option value="matches">Matching values</option></select>'+palette.map(color=>'<button type="button" style="background:'+color+'" data-color="'+color+'" aria-label="Apply '+color+'"></button>').join('')+'<input type="color" aria-label="Custom cell color"><button data-color="">Reset color</button><button data-menu>Dropdown settings</button><div class="menu-options" hidden><select aria-label="Dropdown location"><option>This cell</option><option>Whole column</option></select><select aria-label="Dropdown preset"><option>Custom</option><option>Status</option><option>Type</option><option>None</option></select><input aria-label="Dropdown choices" placeholder="Separate choices with commas"><div class="choice-colors"></div></div></div>':'')+
 
  '<div popover="auto" class="choice-popup" aria-label="Dropdown options"></div><div class="sheet-scroll"><div role="table" aria-label="Work sheet"></div><p class="empty" hidden>No matching rows.</p></div>'+
  '<div class="sheet-bottom"><span role="status"></span><span class="grid-count"></span><div class="sheet-zoom" role="group" aria-label="Sheet zoom"><button data-zoom="-10" aria-label="Zoom out">−</button><button data-zoom="reset" title="Reset zoom">100%</button><button data-zoom="10" aria-label="Zoom in">+</button><button data-zoom="fit">Fit width</button></div>'+(edit?(previewMode?'<strong>Preview · Changes won’t be saved</strong>':'<button data-retry hidden>Retry save</button>'):'')+'</div></section>';
@@ -216,30 +216,39 @@ function openTeamSheet(id){
   const field=button.previousElementSibling,r=+field.dataset.r,c=+field.dataset.c;
   selectCell(field);
   const list=rows[r].menus[c]??cols[c].list;
-  popup.innerHTML='<div class="choice-note">Choose a value or set its color for this column</div>'+list.map((v,i)=>{
-   const color=cols[c].rules.find(rule=>rule.value===normalize(v))?.color;
-   return '<div class="choice-line"><button data-pick="'+i+'"><i style="background:'+(color||'transparent')+'"></i>'+esc(v)+'</button><input type="color" aria-label="Custom color for '+esc(v)+'" value="'+(color||'#6a55aa')+'"><button data-reset="'+i+'" title="Reset color" aria-label="Reset color for '+esc(v)+'">↺</button><div>'+palette.map(p=>'<button data-tint="'+i+'" aria-label="'+esc(v)+' '+p+'" style="background:'+p+'" data-shade="'+p+'"></button>').join('')+'</div></div>'
-  }).join('')+'<button data-pick="-1">Clear</button>';
+  popup.innerHTML=list.map((v,i)=>'<button data-pick="'+i+'" aria-pressed="'+(field.value===v)+'">'+esc(v)+'</button>').join('')+'<button data-pick="-1">Clear selection</button>';
   popup.showPopover();
   const rect=button.getBoundingClientRect();
   popup.style.left=Math.max(6,Math.min(rect.right-popup.offsetWidth,innerWidth-popup.offsetWidth-6))+'px';
   popup.style.top=Math.max(6,Math.min(rect.bottom+3,innerHeight-popup.offsetHeight-6))+'px';
-  popup.querySelectorAll('input').forEach((input,i)=>input.oninput=e=>{e.stopPropagation();tint(i,input.value)});
+  popup.onclick=e=>{
+   e.stopPropagation();
+   const d=e.target.closest('button')?.dataset;if(!d)return;
+   popup.hidePopover();delete rows[r].colors[c];
+   field.value=list[d.pick]??'';field.dispatchEvent(new Event('input',{bubbles:true}));field.focus();
+  };
+ }
+ function showChoiceColors(r,c){
+  const list=rows[r].menus[c]??cols[c].list;
+  const colors=q('.choice-colors');
+  colors.innerHTML=!list.length?'':'<div class="choice-note">Option colors for this column</div>'+list.map((v,i)=>{
+   const color=cols[c].rules.find(rule=>rule.value===normalize(v))?.color;
+   return '<div class="choice-line"><span><i style="background:'+(color||'transparent')+'"></i>'+esc(v)+'</span><input type="color" aria-label="Custom color for '+esc(v)+'" value="'+(color||'#6a55aa')+'"><button data-reset="'+i+'" title="Reset color" aria-label="Reset color for '+esc(v)+'">↺</button><div>'+palette.map(p=>'<button data-tint="'+i+'" aria-label="'+esc(v)+' '+p+'" style="background:'+p+'" data-shade="'+p+'"></button>').join('')+'</div></div>'
+  }).join('');
+  colors.querySelectorAll('input').forEach((input,i)=>input.oninput=e=>{e.stopPropagation();tint(i,input.value)});
   function tint(i,color){
    setRule(c,normalize(list[i]),color);
-   const line=popup.querySelectorAll('.choice-line')[i];
+   const line=colors.querySelectorAll('.choice-line')[i];
    line.querySelector('i').style.background=color||'transparent';
    line.querySelector('input').value=color||'#6a55aa';
    table.querySelectorAll('[data-c="'+c+'"]').forEach(paint);
-   changed();selectCell(field);
+   changed();q('.sheet-colors input[type=color]').value=colorFor(r,c)||'#6a55aa';
   }
-  popup.onclick=e=>{
+  colors.onclick=e=>{
    e.stopPropagation();
    const d=e.target.closest('button')?.dataset;if(!d)return;
    if('tint'in d)return tint(+d.tint,d.shade);
    if('reset'in d)return tint(+d.reset,'');
-   popup.hidePopover();delete rows[r].colors[c];
-   field.value=list[d.pick]??'';field.dispatchEvent(new Event('input',{bubbles:true}));field.focus();
   };
  }
  function setRule(c,v,color){
@@ -260,7 +269,7 @@ function openTeamSheet(id){
    field.parentElement.querySelector('.pick-choice')?.remove();
    field.insertAdjacentHTML('afterend',choiceButton(c,+field.dataset.r));paint(field);
   });
-  changed();
+  showChoiceColors(r,c);changed();
  }
  const normalize=v=>v.trim().toLowerCase();
  function colorFor(r,c){
@@ -426,7 +435,7 @@ function openTeamSheet(id){
    const r=+selected.dataset.r,c=+selected.dataset.c,box=q('.menu-options');
    const [scope,preset]=box.querySelectorAll('select'),input=box.querySelector('input');
    box.hidden=!box.hidden;scope.selectedIndex=0;preset.selectedIndex=0;
-   input.disabled=false;input.value=(rows[r].menus[c]??cols[c].list).join(', ');return
+   input.disabled=false;input.value=(rows[r].menus[c]??cols[c].list).join(', ');showChoiceColors(r,c);return
   }
   if('color'in d){applyColor(d.color);return}
   if('row'in d)return append();

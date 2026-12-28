@@ -661,10 +661,10 @@ dialog:has(.team-sheet){width:min(1560px,97vw);max-width:97vw;padding:0;overflow
 .choice-popup{position:fixed;inset:auto;margin:0;width:min(294px,95vw);max-height:min(390px,70vh);overflow:auto;padding:10px;background:#fffdfa;color:#312c2b;border:1px solid #dfd7cf;border-radius:14px;box-shadow:0 8px 28px #231a4030}
 .choice-note{font-size:12px;color:#61586b;line-height:1.4;padding:4px 6px 9px}
 .choice-line{display:grid;grid-template-columns:1fr 32px 32px;align-items:center;padding:6px 0;border-top:1px solid #eee6df}
-.choice-popup button,.choice-line input[type=color]{background:transparent;border:0;min-height:28px;padding:3px 6px;font-size:14px;cursor:pointer}
+.choice-popup button,.choice-line button,.choice-line input[type=color]{background:transparent;border:0;min-height:28px;padding:3px 6px;font-size:14px;cursor:pointer}
 .choice-line input[type=color]{width:32px;height:30px}
 .choice-popup button:hover{background:#eee9fa}
-.choice-line button[data-pick]{text-align:left;overflow-wrap:anywhere}
+.choice-line span{text-align:left;overflow-wrap:anywhere}
 .choice-line i{display:inline-block;width:13px;height:13px;border:1px solid #0002;border-radius:50%;margin-right:7px}
 .choice-line>div{grid-column:1/-1;display:flex;justify-content:space-between;padding:5px}
 .choice-line button[data-tint]{width:24px;min-height:24px;border-radius:7px}
@@ -682,3 +682,14 @@ dialog:has(.team-sheet){width:min(1560px,97vw);max-width:97vw;padding:0;overflow
 .grid-editor .sheet-cell.has-choice textarea:focus{outline:none;text-overflow:clip}
 .grid-editor .sheet-cell.has-choice button.pick-choice{height:28px;min-height:28px;border-radius:0 999px 999px 0;box-shadow:none;padding-right:5px;margin-left:-1px}
 .grid-editor .sheet-cell.has-choice button.pick-choice:hover{filter:brightness(.9)}
+
+.choice-popup{width:min(200px,92vw);padding:5px}
+.choice-popup button{display:block;text-align:left;width:100%;padding:7px 10px;overflow-wrap:anywhere;border-radius:7px}
+.choice-popup button[aria-pressed=true]{background:#eee9fa;color:#49347f}
+.choice-popup button[data-pick="-1"]{border-top:1px solid #eee6df;color:#706b77;font-size:12px}
+.choice-colors{flex-basis:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:4px 14px;max-height:24vh;overflow:auto}
+.choice-colors:empty{display:none}
+.choice-colors .choice-note{grid-column:1/-1}
+.choice-colors .choice-line{max-width:340px}
+.choice-line span{font-size:14px;font-weight:600}
+.menu-options .choice-line input[type=color]{min-width:0;padding:2px}
