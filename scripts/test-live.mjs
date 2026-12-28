@@ -465,3 +465,17 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  assert.equal((await act(who,'saveStudioSheet',{teamId:1,version:sheet.version,rows:[]},result.data.revision)).status,409);
  console.log('PASS: Editable headings, independent values, layout, access and stale client protection');
 }
+{
+ const snapshot=(await api(who)).data;
+ const old=snapshot.db.sheets[1];
+ const data={...old,teamId:1};
+ data.grid.colors=[{'0':'#aa1122'},{}];
+ data.grid.rules=[[],[{value:'ad',color:'#ee1100'}]];
+ const res=await act(lead,'saveStudioSheet',data,snapshot.revision);
+ assert.equal(res.status,200);
+ assert.deepEqual((await api(who)).data.db.sheets[1].grid,data.grid);
+ data.version++;
+ data.grid.colors[0]['0']='invalid';
+ assert.equal((await act(lead,'saveStudioSheet',data,res.data.revision)).status,400);
+ console.log('PASS: Saved cell overrides, value colors and invalid color rejection');
+}
