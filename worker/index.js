@@ -127,7 +127,20 @@ function saveTeamSheet(db,m,x){
     !Array.isArray(heights)||heights.length!==x.rows.length||heights.some(h=>!size(h,36,480))||
     x.rows.some(row=>!Array.isArray(row)||row.length!==columns.length||row.some(value=>!valid(value,10000))))err(400,'Invalid worksheet layout or cell length.');
   const sheet={version:version+1,grid:{title,columns:columns.map(({label,width,kind})=>({label,width,kind})),heights},rows:x.rows};
-  const {menus,rules,colors}=x.grid;
+  const {menus,rules,colors,bands}=x.grid;
+  if(previous?.grid?.bands?.length&&bands===undefined)err(409,'Refresh to keep group headings.');
+  if(bands!==undefined){
+   if(!Array.isArray(bands)||bands.length>columns.length)err(400,'Invalid headings.');
+   const occupied=new Set();
+   sheet.grid.bands=bands.map(h=>{
+    if(!valid(h?.name,120)||!valid(h.color,7)||!/^#[0-9a-f]{6}$/i.test(h.color)||!size(h.start,0,columns.length-1)||!size(h.end,h.start,columns.length-1))err(400,'Invalid heading range.');
+    for(let i=h.start;i<=h.end;i++){
+     if(occupied.has(i))err(400,'Headings cannot overlap.');
+     occupied.add(i);
+    }
+    return {name:h.name,start:h.start,end:h.end,color:h.color};
+   });
+  }
   if(previous?.grid?.menus&&menus===undefined)err(409,'Refresh to use the latest worksheet.');
   if(menus!==undefined){
    const list=a=>Array.isArray(a)&&a.length<=50&&a.every(v=>valid(v,100)&&v.trim());
