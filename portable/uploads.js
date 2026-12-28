@@ -49,6 +49,10 @@ export async function restoreMultipart(req,env,identity,worker){
       form.append(item.field,new File(buffers,item.name.slice(0,200),{type:item.type.slice(0,100)}));
     }
     const headers=new Headers(req.headers);for(const h of ['content-type','content-length','x-hub-upload'])headers.delete(h);
+    if(env.storageDb){
+      await Promise.all([...keys].map(k=>env.BUCKET.delete(k)));
+      keys.clear();
+    }
     return await worker.fetch(new Request(req.url,{method:'POST',headers,body:form}),env);
   }finally{await Promise.allSettled([...keys].map(k=>env.BUCKET.delete(k)));}
 }

@@ -7,7 +7,7 @@ export function firebaseEnv(config) {
     client=new Firestore({projectId:account.project_id,preferRest:true,
       credentials:{client_email:account.client_email,private_key:account.private_key}});
   }
-  return {...config,DB:workspaceStore(client)};
+  return {...config,storageDb:client,DB:workspaceStore(client)};
 }
 
 // The first document holds the revision and first chunk. A transaction guards
