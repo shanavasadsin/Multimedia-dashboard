@@ -145,26 +145,28 @@ function openTeamSheet(id){
  if(!current||isEmployee())return;
  const ids=allDb.teams.filter(t=>t.name===current.name).map(t=>t.id);
  const studioId=Math.min(...ids);
- const edit=!previewMode&&(isAdmin()||ids.some(i=>role==='lead:'+i));
+ const edit=isAdmin()||ids.some(i=>role==='lead:'+i);
+ const types=['Ad','Poster','Video','Carousel','Reel'];
  let saved=allDb.sheets?.[studioId]||{version:0,rows:[]};
+ const statuses=['Pending','In progress','Completed','On hold'];
  let cols=saved.grid?saved.grid.columns.map(c=>({...c})):sheetFields.map(([key,label,width])=>({label,width,kind:['status','date'].includes(key)?key:'text'}));
  cols.forEach((col,i)=>{
+  col.list=saved.grid?.menus?.columns[i]??(col.kind==='status'?statuses:col.label==='Type'?types:[]);
   col.rules=saved.grid?.rules?.[i]??(col.kind==='status'?[{value:'completed',color:'#18754b'},{value:'complete',color:'#18754b'},{value:'in progress',color:'#2254ac'}]:col.label==='Type'?[{value:'ad',color:'#ba1717'}]:[]);
  });
- let rows=saved.rows.map((r,i)=>({colors:{...saved.grid?.colors?.[i]},cells:saved.grid?[...r]:sheetFields.map(([key])=>r[key]??''),height:saved.grid?.heights[i]||48}));
+ let rows=saved.rows.map((r,i)=>({menus:{...saved.grid?.menus?.rows[i]},colors:{...saved.grid?.colors?.[i]},cells:saved.grid?[...r]:sheetFields.map(([key])=>r[key]??''),height:saved.grid?.heights[i]||48}));
  const disabled=edit?'':' readonly';
- const blank=()=>({colors:{},cells:cols.map(()=>''),height:48});
+ const blank=()=>({menus:{},colors:{},cells:cols.map(()=>''),height:48});
  if(!rows.length&&edit)rows=[blank(),blank(),blank()];
- const statuses=['Pending','In progress','Completed','On hold'];
  const title=saved.grid?.title??current.name+' · Work Sheet';
  modal.innerHTML='<section class="team-sheet grid-editor"><div class="sheet-top"><input aria-label="Sheet title" maxlength="120" value="'+esc(title)+'"'+disabled+'><button data-exit aria-label="Close team sheet">×</button></div>'+
  '<div class="sheet-tools"><input type="search" placeholder="Search rows" aria-label="Search rows"><select aria-label="Filter status">'+options(['All statuses',...statuses],'All statuses')+'</select>'+
  '<label>Date <input type="date" aria-label="Filter by date"></label><button data-clear hidden>Clear date</button>'+
  (edit?'<button data-row>＋ Add row</button><button data-col>＋ Add column</button>':'<strong>View only</strong>')+'</div>'+
- (edit?'<div class="sheet-colors" hidden><strong></strong><select aria-label="Apply color to"><option value="cell">This cell</option><option value="matches">Matching values</option></select>'+['#ba1717','#18754b','#2254ac','#693ab8','#f4b840','#e07ca6','#bce2df','#46576f'].map(color=>'<button type="button" style="background:'+color+'" data-color="'+color+'" aria-label="Apply '+color+'"></button>').join('')+'<input type="color" aria-label="Custom cell color"><button data-color="">Reset color</button></div>':'')+
- '<datalist id="gridTypes">'+options(['Ad','Poster','Video','Carousel','Reel'],'')+'</datalist><datalist id="gridStatuses">'+options(statuses,'')+'</datalist>'+
+ (edit?'<div class="sheet-colors" hidden><strong></strong><select aria-label="Apply color to"><option value="cell">This cell</option><option value="matches">Matching values</option></select>'+['#ba1717','#18754b','#2254ac','#693ab8','#f4b840','#e07ca6','#bce2df','#46576f'].map(color=>'<button type="button" style="background:'+color+'" data-color="'+color+'" aria-label="Apply '+color+'"></button>').join('')+'<input type="color" aria-label="Custom cell color"><button data-color="">Reset color</button><button data-menu>Dropdown settings</button><div class="menu-options" hidden><select aria-label="Dropdown location"><option>This cell</option><option>Whole column</option></select><select aria-label="Dropdown preset"><option>Custom</option><option>Status</option><option>Type</option><option>None</option></select><input aria-label="Dropdown choices" placeholder="Separate choices with commas"><button data-apply>Apply dropdown</button></div></div>':'')+
+
  '<div class="sheet-scroll"><div role="table" aria-label="Work sheet"></div><p class="empty" hidden>No matching rows.</p></div>'+
- '<div class="sheet-bottom"><span role="status"></span><span class="grid-count"></span>'+(edit?'<button class="primary" data-save>Save changes</button>':'')+'</div></section>';
+ '<div class="sheet-bottom"><span role="status"></span><span class="grid-count"></span>'+(edit?(previewMode?'<strong>Preview · Changes won’t be saved</strong>':'<button class="primary" data-save>Save changes</button>'):'')+'</div></section>';
  const panel=modal.firstElementChild,q=s=>panel.querySelector(s),table=q('[role=table]'),info=q('[role=status]'),search=q('[type=search]'),filter=q('select'),date=q('[type=date]'),heading=q('.sheet-top input');
  let dirty=false,saving=false;
  function changed(){dirty=true;info.textContent='Unsaved changes'}
@@ -172,7 +174,9 @@ function openTeamSheet(id){
  function grip(axis,i){return edit?'<i tabindex="0" role="separator" aria-label="Resize '+axis+' '+(i+1)+'" data-axis="'+axis+'" data-index="'+i+'" title="Drag or use arrow keys"></i>':''}
  function cell(value,c,r){
   const attr=' data-c="'+c+'" data-r="'+r+'" aria-label="'+esc(cols[c].label||'Column '+(c+1))+' '+(r+1)+'" maxlength="10000"'+disabled;
-  return '<div role="cell" class="sheet-cell">'+((cols[c].kind==='status'||cols[c].label==='Type')?'<input list="'+(cols[c].kind==='status'?'gridStatuses':'gridTypes')+'"'+attr+' value="'+esc(value)+'">':'<textarea rows="1"'+attr+'>'+esc(value)+'</textarea>')+
+  const list=rows[r].menus[c]??cols[c].list;
+  return '<div role="cell" class="sheet-cell"><textarea rows="1"'+attr+'>'+esc(value)+'</textarea>'+
+   (edit&&list.length?'<select class="pick-choice" aria-label="Choose '+esc(cols[c].label)+' '+(r+1)+'">'+options([['','Clear'],...list],value)+'</select>':'')+
    '<a target="_blank" rel="noopener noreferrer" aria-label="Open link" '+(safeLink(value)?'href="'+esc(safeLink(value))+'"':'hidden')+'>↗</a></div>';
  }
  let selected=null;
@@ -191,6 +195,7 @@ function openTeamSheet(id){
  function selectCell(el){
   if(!edit)return;
   q('.cell-picked')?.classList.remove('cell-picked');
+  q('.menu-options').hidden=true;
   selected=el;
   const bar=q('.sheet-colors');bar.hidden=!el;
   if(!el)return;
@@ -237,7 +242,7 @@ function openTeamSheet(id){
   q('.empty').hidden=!!visible;
  }
  function focus(r,c){q('[data-r="'+r+'"][data-c="'+c+'"]')?.focus()}
- function addColumn(){cols.push({label:'Column '+(cols.length+1),width:180,kind:'text',rules:[]});rows.forEach(r=>r.cells.push(''))}
+ function addColumn(){cols.push({label:'Column '+(cols.length+1),width:180,kind:'text',list:[],rules:[]});rows.forEach(r=>r.cells.push(''))}
  function append(){
   if(rows.length>=1000){info.textContent='Maximum 1,000 rows';return}
   search.value='';filter.selectedIndex=0;
@@ -279,13 +284,22 @@ function openTeamSheet(id){
  };
  panel.oninput=e=>{
   const t=e.target,d=t.dataset;
+  if(edit&&t.matches('.pick-choice')){
+   const field=t.previousElementSibling;
+   field.value=t.value;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus();return
+  }
+  if(t.matches('[aria-label="Dropdown preset"]')){
+   const input=q('.menu-options input');
+   input.value=([[],statuses,types,[]][t.selectedIndex]).join(', ');
+   input.disabled=t.selectedIndex===3;return
+  }
   if(t.closest('.sheet-colors')){if(t.type==='color')applyColor(t.value);return}
   if(t===search||t===date||t===filter){selectCell(null);refresh();return}
   if(!edit)return;
   if(d.heading!==undefined)cols[d.heading].label=t.value;
   if(d.r!==undefined){
    rows[d.r].cells[d.c]=t.value;paint(t);selectCell(t);
-   const a=t.nextElementSibling,url=safeLink(t.value);
+   const a=t.parentElement.querySelector('a'),url=safeLink(t.value);
    a.hidden=!url;if(url)a.href=url;else a.removeAttribute('href');
    if(cols[d.c].kind==='status')t.closest('.sheet-row').dataset.state=t.value;
   }
@@ -301,6 +315,20 @@ function openTeamSheet(id){
   if('exit'in d){if(leave())modal.close();return}
   if('clear'in d){date.value='';refresh();return}
   if(!edit)return;
+  if(selected&&('menu'in d||'apply'in d)){
+   const r=+selected.dataset.r,c=+selected.dataset.c,box=q('.menu-options');
+   const [scope,preset]=box.querySelectorAll('select'),input=box.querySelector('input');
+   if('menu'in d){
+    box.hidden=!box.hidden;scope.selectedIndex=0;preset.selectedIndex=0;
+    input.disabled=false;input.value=(rows[r].menus[c]??cols[c].list).join(', ');return
+   }
+   const list=[...new Set(input.value.split(',').map(x=>x.trim()).filter(Boolean))];
+   if((!list.length&&!input.disabled)||list.length>50||list.some(x=>x.length>100)){info.textContent='Enter 1–50 choices of up to 100 characters, or select None.';return}
+   if(scope.selectedIndex){
+    cols[c].list=list;rows.forEach(row=>delete row.menus[c]);
+   }else rows[r].menus[c]=list;
+   changed();draw();focus(r,c);return
+  }
   if('color'in d){applyColor(d.color);return}
   if('row'in d)return append();
   if('col'in d){
@@ -311,12 +339,13 @@ function openTeamSheet(id){
   if('removeCol'in d&&cols.length>1&&confirm('Remove this column and its contents when saved?')){
    cols.splice(+d.removeCol,1);rows.forEach(row=>{
     const i=+d.removeCol;row.cells.splice(i,1);
+    row.menus=Object.fromEntries(Object.entries(row.menus).filter(([k])=>+k!==i).map(([k,v])=>[+k>i?+k-1:k,v]));
     row.colors=Object.fromEntries(Object.entries(row.colors).filter(([k])=>+k!==i).map(([k,v])=>[+k>i?+k-1:k,v]));
    });changed();draw();
   }
-  if('save'in d&&dirty){
+  if('save'in d&&dirty&&!previewMode){
    saving=true;panel.inert=true;info.textContent='Saving…';
-   const data={teamId:studioId,version:saved.version,grid:{title:heading.value,columns:cols.map(({rules,...rest})=>rest),rules:cols.map(c=>c.rules),colors:rows.map(r=>r.colors),heights:rows.map(r=>r.height)},rows:rows.map(r=>r.cells)};
+   const data={teamId:studioId,version:saved.version,grid:{title:heading.value,menus:{columns:cols.map(c=>c.list),rows:rows.map(r=>r.menus)},columns:cols.map(({rules,list,...rest})=>rest),rules:cols.map(c=>c.rules),colors:rows.map(r=>r.colors),heights:rows.map(r=>r.height)},rows:rows.map(r=>r.cells)};
    try{
     const response=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'saveStudioSheet',revision,data})});
     const state=await response.json();
