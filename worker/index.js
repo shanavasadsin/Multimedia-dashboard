@@ -29,7 +29,7 @@ const admin=m=>m.role==='admin',employee=m=>m.role.startsWith('emp:'),manager=m=
 // Write scope and employee impersonation stay restricted to the assigned team.
 const seesPerson=(m,p)=>p&&(admin(m)||personTeams(p).some(id=>m.role==='lead:'+id)||m.emp===p.id);
 const seesWork=(db,m,w)=>w&&(admin(m)||m.emp===w.emp||m.role==='lead:'+workTeam(db,w));
-function visible(db,m,revision){let people=db.people.filter(p=>manager(m)||seesPerson(m,p)).map(p=>admin(m)?p:(({email,...rest})=>rest)(p));let teams=db.teams.filter(t=>manager(m)||m.team===t.id||employee(m)&&personTeams(pBy(db,m.emp)).includes(t.id)).map(t=>admin(m)?t:(({email,...rest})=>rest)(t));return {...(admin(m)?{heads:m.heads}:{}),db:{teams,people,tasks:db.tasks.filter(w=>manager(m)||seesWork(db,m,w)),resources:db.resources,...visibleTargets(db,m)},role:m.role,name:m.name,email:m.email,revision}}
+function visible(db,m,revision){let people=db.people.filter(p=>manager(m)||seesPerson(m,p)).map(p=>admin(m)?p:(({email,...rest})=>rest)(p));let teams=db.teams.filter(t=>manager(m)||m.team===t.id||employee(m)&&personTeams(pBy(db,m.emp)).includes(t.id)).map(t=>admin(m)?t:(({email,...rest})=>rest)(t));return {...(admin(m)?{heads:m.heads}:{}),db:{...(manager(m)?{sheets:db.sheets||{}}:{}),teams,people,tasks:db.tasks.filter(w=>manager(m)||seesWork(db,m,w)),resources:db.resources,...visibleTargets(db,m)},role:m.role,name:m.name,email:m.email,revision}}
 const record=(w,text)=>w.history.push({text,at:iso()});
 function expectedEmail(db,email,env,skipKind,skipId){let e=lower(email);if(!e)return '';if(!EMAIL.test(e))err(400,'Enter a valid login email.');if(adminEmails(env,db).includes(e))err(400,'The Team Leader email is already in use.');if(db.people.some(x=>!(skipKind==='person'&&x.id===skipId)&&lower(x.email)===e)||db.teams.some(x=>!(skipKind==='team'&&x.id===skipId)&&lower(x.email)===e))err(400,'That login email is already assigned.');return e}
 async function storeFile(env,file,kind,created){if(!(file&&typeof file.arrayBuffer==='function'&&file.size))return null;if(file.size>MAX)err(400,'Maximum file size is 20 MB.');let id=kind+'/'+crypto.randomUUID(),name=trim(file.name,200)||'design-file',type=trim(file.type,100)||'application/octet-stream';await env.BUCKET.put(id,file.stream(),{filename:name,httpMetadata:{contentType:type}});created.push(id);return {fileId:id,name,type,size:file.size}}
@@ -98,7 +98,36 @@ function saveTargetEntries(db,m,x,submit){
  if(submit){if(!targetProgress(db,plan).proofComplete)err(400,'Complete and upload works for every target category before submitting.');let auto=posterAutomaticUnits(db,plan);for(let e of auto.entries)if(!used.has(e.workId+'|'+e.fileId))plan.entries.push(e);plan.submittedAt=iso()}
  db.targetMonths=db.targetMonths.filter(t=>!(t.emp===emp&&t.month===month));db.targetMonths.push(plan)
 }
+function saveTeamSheet(db,m,x){
+ const id=Number(x.teamId);
+ if(!manager(m)||(!admin(m)&&m.team!==id))err(403,'You can only edit your own team sheet.');
+ if(!Number.isSafeInteger(id)||!tBy(db,id)||!Array.isArray(x.rows)||x.rows.length>500)err(400,'Choose a team and up to 500 rows.');
+ db.sheets??={};
+ const version=db.sheets[id]?.version||0;
+ if(x.version!==version)err(409,'This sheet changed. Reopen it before saving.');
+ const fields={task:180,type:48,content:500,assigned:100,status:20,link:1500,reach:100,remark:500,date:10,time:60,shoot:180};
+ const rows=x.rows.map(raw=>{
+  const row={};
+  for(const [key,max] of Object.entries(fields)){
+   const value=raw?.[key]??'';
+   if(typeof value!=='string'||value.length>max)err(400,'Check the '+key+' field.');
+   row[key]=value.trim();
+  }
+  if(!row.task)err(400,'Enter a task for each row.');
+  if(!['Pending','In progress','Completed','On hold'].includes(row.status))err(400,'Choose a valid status.');
+  if(row.link){
+   let url;
+   try{url=new URL(row.link)}catch{}
+   if(!url||!['https:','http:'].includes(url.protocol))err(400,'Use an HTTP or HTTPS post link.');
+  }
+  if(row.date&&(!/^\d{4}-\d{2}-\d{2}$/.test(row.date)||!Number.isFinite(Date.parse(row.date))||new Date(row.date).toISOString().slice(0,10)!==row.date))err(400,'Choose a valid shoot date.');
+  return row;
+ });
+ if(new TextEncoder().encode(JSON.stringify(rows)).length>700000)err(400,'Sheet is too large. Shorten the entries.');
+ db.sheets[id]={version:version+1,rows};
+}
 async function action(env,db,m,kind,x,file,created,remove){
+ if(kind==='saveTeamSheet')return saveTeamSheet(db,m,x);
  let w=x.id?wBy(db,x.id):null;
  if(['seen','status','submit','approve','changes','delete','editSubmission','deleteSubmission','removeSubmissionFile'].includes(kind)&&!seesWork(db,m,w))err(404,'Work not found.');
  if(kind==='addHead'||kind==='removeHead'){
