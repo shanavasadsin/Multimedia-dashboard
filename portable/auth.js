@@ -15,11 +15,16 @@ const redirect=(config,path,values=[])=>{const headers=new Headers({Location:new
 export function session(config,req){const s=unseal(config,cookies(req).hub_session);return s?.kind==='session'&&s.email&&s.sub?s:null;}
 export async function authRoute(config,req){
   const url=new URL(req.url),path=url.pathname;
-  if(path==='/signin-with-google'||path==='/signin-with-chatgpt'){
+  const drive=path==='/connect-drive';
+  const owner=session(config,req);
+  const allowed=config.FIREBASE_SERVICE_ACCOUNT_B64 && owner && owner.email===config.DESIGN_HUB_OWNER_EMAIL?.trim().toLowerCase();
+  if(drive&&!allowed)return new Response('Owner sign-in required.',{status:403});
+  if(drive||path==='/signin-with-google'||path==='/signin-with-chatgpt'){
     const state=b64(randomBytes(32)),verifier=b64(randomBytes(48));
     const auth=new URL('https://accounts.google.com/o/oauth2/v2/auth');
-    auth.search=new URLSearchParams({client_id:config.GOOGLE_CLIENT_ID,redirect_uri:config.APP_ORIGIN+'/auth/callback',response_type:'code',scope:'openid email profile',state,code_challenge:b64(createHash('sha256').update(verifier).digest()),code_challenge_method:'S256',prompt:'select_account'});
-    return redirect(config,auth.href,[cookie(config,'hub_oauth',seal(config,{kind:'oauth',state,verifier,returnTo:returnPath(url.searchParams.get('return_to'))},600),600)]);
+    auth.search=new URLSearchParams({client_id:config.GOOGLE_CLIENT_ID,redirect_uri:config.APP_ORIGIN+'/auth/callback',response_type:'code',scope:drive?'openid email https://www.googleapis.com/auth/drive.file':'openid email profile',state,code_challenge:b64(createHash('sha256').update(verifier).digest()),code_challenge_method:'S256',prompt:'select_account'});
+    if(drive){auth.searchParams.set('access_type','offline');auth.searchParams.set('prompt','consent select_account')}
+    return redirect(config,auth.href,[cookie(config,'hub_oauth',seal(config,{kind:'oauth',driveOwner:drive?owner.sub:null,state,verifier,returnTo:returnPath(url.searchParams.get('return_to'))},600),600)]);
   }
   if(path==='/signout-with-google'||path==='/signout-with-chatgpt')return redirect(config,returnPath(url.searchParams.get('return_to')),[cookie(config,'hub_session','',0),cookie(config,'hub_oauth','',0)]);
   if(path!=='/auth/callback')return null;
@@ -29,6 +34,16 @@ export async function authRoute(config,req){
   const tok=await token.json();if(!token.ok||!tok.access_token)return new Response('Google sign-in failed.',{status:403});
   const me=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+tok.access_token}});const user=await me.json();
   if(!me.ok||user.email_verified!==true||!user.email||!user.sub)return new Response('A verified email is required.',{status:403});
+  if(oauth.driveOwner){
+    if(!allowed||owner.sub!==oauth.driveOwner)return new Response('Owner sign-in required.',{status:403});
+    const {firebaseEnv}=await import('./firestore.js');
+    const {connectDrive}=await import('./drive.js');
+    try{
+      const issue=await connectDrive(config,firebaseEnv(config).storageDb,tok,user);
+      if(issue)return new Response(issue,{status:400});
+    }catch(e){return new Response('Drive connection failed. Check that Google Drive API is enabled and try again from Settings.',{status:503})}
+    return redirect(config,'/',[cookie(config,'hub_oauth','',0)]);
+  }
   return redirect(config,oauth.returnTo,[cookie(config,'hub_session',seal(config,{kind:'session',email:user.email.toLowerCase(),sub:user.sub},43200),43200),cookie(config,'hub_oauth','',0)]);
 }
 export function authenticatedHeaders(config,req){
