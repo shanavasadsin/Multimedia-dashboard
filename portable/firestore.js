@@ -43,6 +43,16 @@ export function workspaceStore(db) {
   const inbox=root.collection('counters').doc('inbox');
   return {async chatMessage(thread,id){
     return (await messages(thread).doc(String(id)).get()).data();
+  },async deleteChatMessage(thread,id,sender){
+    const ref=messages(thread).doc(String(id));
+    return db.runTransaction(async tx=>{
+      const row=(await tx.get(ref)).data();
+      if(!row||row.thread!==thread||row.sender_key!==sender)return false;
+      const last=(await tx.get(inbox)).data()?.[thread];
+      tx.delete(ref);
+      if(last)tx.set(inbox,{[thread]:{revision:(last.revision||0)+1,...(last.id===id?{text:'Message deleted'}:{})}},{merge:true});
+      return true;
+    });
   },async inbox(){return (await inbox.get()).data()||{}},async since(thread,id){
     const result=await messages(thread).orderBy('id').startAfter(id).limit(60).get();
     return result.docs.map(d=>d.data());
