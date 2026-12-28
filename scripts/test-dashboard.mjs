@@ -364,7 +364,7 @@ assert.match(vm.runInContext('statusButton(task(2))',leadScope),/View only/);
 assert.equal(vm.runInContext('canAssign({emp:1,teamId:4})',leadScope),false);
 console.log('PASS: Team leads see all teams but have editing controls only for their own team.');
 assert(!/\b(?:employees?|members?)\b/i.test(employeeMenu));
-assert(src.includes('Preview member portal</a><button type="button" data-copy-incharge>Copy incharge link</button><a class="button-link" href="/?incharge='));
+assert(src.includes('Preview member portal</a><button type="button" class="primary" data-copy-incharge>Copy incharge link</button><a class="button-link" href="/?incharge='));
 assert(src.includes('Preview incharge portal</a>'));
 assert(src.includes("employeePortal?'My workspace'"));
 assert(src.includes("isEmployee()?'Search my works':'Search work or member'"));
