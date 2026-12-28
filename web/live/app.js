@@ -148,9 +148,12 @@ function openTeamSheet(id){
  const edit=!previewMode&&(isAdmin()||ids.some(i=>role==='lead:'+i));
  let saved=allDb.sheets?.[studioId]||{version:0,rows:[]};
  let cols=saved.grid?saved.grid.columns.map(c=>({...c})):sheetFields.map(([key,label,width])=>({label,width,kind:['status','date'].includes(key)?key:'text'}));
- let rows=saved.rows.map((r,i)=>({cells:saved.grid?[...r]:sheetFields.map(([key])=>r[key]??''),height:saved.grid?.heights[i]||48}));
+ cols.forEach((col,i)=>{
+  col.rules=saved.grid?.rules?.[i]??(col.kind==='status'?[{value:'completed',color:'#18754b'},{value:'complete',color:'#18754b'},{value:'in progress',color:'#2254ac'}]:col.label==='Type'?[{value:'ad',color:'#ba1717'}]:[]);
+ });
+ let rows=saved.rows.map((r,i)=>({colors:{...saved.grid?.colors?.[i]},cells:saved.grid?[...r]:sheetFields.map(([key])=>r[key]??''),height:saved.grid?.heights[i]||48}));
  const disabled=edit?'':' readonly';
- const blank=()=>({cells:cols.map(()=>''),height:48});
+ const blank=()=>({colors:{},cells:cols.map(()=>''),height:48});
  if(!rows.length&&edit)rows=[blank(),blank(),blank()];
  const statuses=['Pending','In progress','Completed','On hold'];
  const title=saved.grid?.title??current.name+' · Work Sheet';
@@ -158,7 +161,8 @@ function openTeamSheet(id){
  '<div class="sheet-tools"><input type="search" placeholder="Search rows" aria-label="Search rows"><select aria-label="Filter status">'+options(['All statuses',...statuses],'All statuses')+'</select>'+
  '<label>Date <input type="date" aria-label="Filter by date"></label><button data-clear hidden>Clear date</button>'+
  (edit?'<button data-row>＋ Add row</button><button data-col>＋ Add column</button>':'<strong>View only</strong>')+'</div>'+
- '<datalist id="gridStatuses">'+options(statuses,'')+'</datalist>'+
+ (edit?'<div class="sheet-colors" hidden><strong></strong><select aria-label="Apply color to"><option value="cell">This cell</option><option value="matches">Matching values</option></select>'+['#ba1717','#18754b','#2254ac','#693ab8','#f4b840','#e07ca6','#bce2df','#46576f'].map(color=>'<button type="button" style="background:'+color+'" data-color="'+color+'" aria-label="Apply '+color+'"></button>').join('')+'<input type="color" aria-label="Custom cell color"><button data-color="">Reset color</button></div>':'')+
+ '<datalist id="gridTypes">'+options(['Ad','Poster','Video','Carousel','Reel'],'')+'</datalist><datalist id="gridStatuses">'+options(statuses,'')+'</datalist>'+
  '<div class="sheet-scroll"><div role="table" aria-label="Work sheet"></div><p class="empty" hidden>No matching rows.</p></div>'+
  '<div class="sheet-bottom"><span role="status"></span><span class="grid-count"></span>'+(edit?'<button class="primary" data-save>Save changes</button>':'')+'</div></section>';
  const panel=modal.firstElementChild,q=s=>panel.querySelector(s),table=q('[role=table]'),info=q('[role=status]'),search=q('[type=search]'),filter=q('select'),date=q('[type=date]'),heading=q('.sheet-top input');
@@ -168,14 +172,56 @@ function openTeamSheet(id){
  function grip(axis,i){return edit?'<i tabindex="0" role="separator" aria-label="Resize '+axis+' '+(i+1)+'" data-axis="'+axis+'" data-index="'+i+'" title="Drag or use arrow keys"></i>':''}
  function cell(value,c,r){
   const attr=' data-c="'+c+'" data-r="'+r+'" aria-label="'+esc(cols[c].label||'Column '+(c+1))+' '+(r+1)+'" maxlength="10000"'+disabled;
-  return '<div role="cell" class="sheet-cell">'+(cols[c].kind==='status'?'<input list="gridStatuses"'+attr+' value="'+esc(value)+'">':'<textarea rows="1"'+attr+'>'+esc(value)+'</textarea>')+
+  return '<div role="cell" class="sheet-cell">'+((cols[c].kind==='status'||cols[c].label==='Type')?'<input list="'+(cols[c].kind==='status'?'gridStatuses':'gridTypes')+'"'+attr+' value="'+esc(value)+'">':'<textarea rows="1"'+attr+'>'+esc(value)+'</textarea>')+
    '<a target="_blank" rel="noopener noreferrer" aria-label="Open link" '+(safeLink(value)?'href="'+esc(safeLink(value))+'"':'hidden')+'>↗</a></div>';
  }
+ let selected=null;
+ const normalize=v=>v.trim().toLowerCase();
+ function colorFor(r,c){
+  const v=normalize(rows[r].cells[c]);
+  return rows[r].colors[c]||cols[c].rules.find(rule=>rule.value===v)?.color;
+ }
+ function paint(el){
+  const r=+el.dataset.r,c=+el.dataset.c,color=colorFor(r,c);
+  if(!/^#[a-f0-9]{6}$/i.test(color||'')){el.style.background='';el.style.color='';return}
+  const rgb=color.slice(1).match(/../g).map(h=>parseInt(h,16)/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);
+  el.style.background=color;
+  el.style.color=rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722>.179?'#111111':'#ffffff';
+ }
+ function selectCell(el){
+  if(!edit)return;
+  q('.cell-picked')?.classList.remove('cell-picked');
+  selected=el;
+  const bar=q('.sheet-colors');bar.hidden=!el;
+  if(!el)return;
+  el.parentElement.classList.add('cell-picked');
+  const r=+el.dataset.r,c=+el.dataset.c;
+  const text=rows[r].cells[c].trim();
+  bar.querySelector('strong').textContent=(cols[c].label||'Column '+(c+1))+' · '+(r+1);
+  const mode=bar.querySelector('select');
+  mode.options[1].textContent='All “'+text.slice(0,30)+'” in this column';
+  mode.options[1].disabled=!text||text.length>150;
+  if(mode.options[1].disabled)mode.selectedIndex=0;
+  bar.querySelector('input').value=colorFor(r,c)||'#6a55aa';
+ }
+ function applyColor(color){
+  if(!selected||!edit)return;
+  const r=+selected.dataset.r,c=+selected.dataset.c,v=normalize(rows[r].cells[c]);
+  if(q('.sheet-colors select').value==='matches'&&v){
+   cols[c].rules=cols[c].rules.filter(rule=>rule.value!==v);
+   if(color)cols[c].rules.push({value:v,color});
+   rows.forEach(row=>{if(normalize(row.cells[c])===v)delete row.colors[c]});
+  }else if(color)rows[r].colors[c]=color;
+  else delete rows[r].colors[c];
+  table.querySelectorAll('[data-c="'+c+'"]').forEach(paint);
+  changed();selectCell(selected);
+ }
+ panel.onfocusin=e=>{if(e.target.dataset.r!==undefined)selectCell(e.target)};
  function draw(){
-  layout();
+  selectCell(null);layout();
   table.innerHTML='<div role="row" class="sheet-row sheet-labels"><span>#</span>'+cols.map((c,i)=>'<span role="columnheader"><input aria-label="Heading '+(i+1)+'" data-heading="'+i+'" maxlength="100" value="'+esc(c.label)+'"'+disabled+'>'+(edit&&cols.length>1?'<button title="Remove column" aria-label="Remove column '+(i+1)+'" data-remove-col="'+i+'">×</button>':'')+grip('column',i)+'</span>').join('')+'</div>'+
    rows.map((row,r)=>'<div role="row" class="sheet-row" style="height:'+row.height+'px"><span class="sheet-index" role="rowheader">'+(r+1)+grip('row',r)+'</span>'+row.cells.map((v,c)=>cell(v,c,r)).join('')+(edit?'<button data-remove-row="'+r+'" aria-label="Remove row '+(r+1)+'">×</button>':'')+'</div>').join('');
-  refresh();
+  table.querySelectorAll('[data-r]').forEach(paint);refresh();
  }
  function refresh(){
   const si=cols.findIndex(c=>c.kind==='status'),di=cols.findIndex(c=>c.kind==='date');
@@ -191,7 +237,7 @@ function openTeamSheet(id){
   q('.empty').hidden=!!visible;
  }
  function focus(r,c){q('[data-r="'+r+'"][data-c="'+c+'"]')?.focus()}
- function addColumn(){cols.push({label:'Column '+(cols.length+1),width:180,kind:'text'});rows.forEach(r=>r.cells.push(''))}
+ function addColumn(){cols.push({label:'Column '+(cols.length+1),width:180,kind:'text',rules:[]});rows.forEach(r=>r.cells.push(''))}
  function append(){
   if(rows.length>=1000){info.textContent='Maximum 1,000 rows';return}
   search.value='';filter.selectedIndex=0;
@@ -233,11 +279,12 @@ function openTeamSheet(id){
  };
  panel.oninput=e=>{
   const t=e.target,d=t.dataset;
-  if(t===search||t===date||t===filter){refresh();return}
+  if(t.closest('.sheet-colors')){if(t.type==='color')applyColor(t.value);return}
+  if(t===search||t===date||t===filter){selectCell(null);refresh();return}
   if(!edit)return;
   if(d.heading!==undefined)cols[d.heading].label=t.value;
   if(d.r!==undefined){
-   rows[d.r].cells[d.c]=t.value;
+   rows[d.r].cells[d.c]=t.value;paint(t);selectCell(t);
    const a=t.nextElementSibling,url=safeLink(t.value);
    a.hidden=!url;if(url)a.href=url;else a.removeAttribute('href');
    if(cols[d.c].kind==='status')t.closest('.sheet-row').dataset.state=t.value;
@@ -254,6 +301,7 @@ function openTeamSheet(id){
   if('exit'in d){if(leave())modal.close();return}
   if('clear'in d){date.value='';refresh();return}
   if(!edit)return;
+  if('color'in d){applyColor(d.color);return}
   if('row'in d)return append();
   if('col'in d){
    if(cols.length>=60){info.textContent='Maximum 60 columns';return}
@@ -261,11 +309,14 @@ function openTeamSheet(id){
   }
   if('removeRow'in d&&confirm('Remove this row and its contents when saved?')){rows.splice(+d.removeRow,1);changed();draw()}
   if('removeCol'in d&&cols.length>1&&confirm('Remove this column and its contents when saved?')){
-   cols.splice(+d.removeCol,1);rows.forEach(row=>row.cells.splice(+d.removeCol,1));changed();draw();
+   cols.splice(+d.removeCol,1);rows.forEach(row=>{
+    const i=+d.removeCol;row.cells.splice(i,1);
+    row.colors=Object.fromEntries(Object.entries(row.colors).filter(([k])=>+k!==i).map(([k,v])=>[+k>i?+k-1:k,v]));
+   });changed();draw();
   }
   if('save'in d&&dirty){
    saving=true;panel.inert=true;info.textContent='Saving…';
-   const data={teamId:studioId,version:saved.version,grid:{title:heading.value,columns:cols,heights:rows.map(r=>r.height)},rows:rows.map(r=>r.cells)};
+   const data={teamId:studioId,version:saved.version,grid:{title:heading.value,columns:cols.map(({rules,...rest})=>rest),rules:cols.map(c=>c.rules),colors:rows.map(r=>r.colors),heights:rows.map(r=>r.height)},rows:rows.map(r=>r.cells)};
    try{
     const response=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'saveStudioSheet',revision,data})});
     const state=await response.json();
