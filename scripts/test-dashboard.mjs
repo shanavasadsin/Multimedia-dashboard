@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const src=fs.readFileSync('web/live/app.js','utf8');
 const extract=(start,end)=>src.slice(src.indexOf(start),src.indexOf(end,src.indexOf(start)));
-const ctx=vm.createContext({activeDepartment:'design',ts:[{id:1,special:true,priority:'High',status:'Pending'},{id:2,special:false,priority:'High',status:'Pending'},{id:3,special:true,priority:'High',status:'Completed'},{id:4,special:false,priority:'Low',status:'Pending'}]});
+const ctx=vm.createContext({role:'admin',activeDepartment:'design',ts:[{id:1,special:true,priority:'High',status:'Pending'},{id:2,special:false,priority:'High',status:'Pending'},{id:3,special:true,priority:'High',status:'Completed'},{id:4,special:false,priority:'Low',status:'Pending'}]});
 vm.runInContext(extract('const deptOf=', 'function setPreview('),ctx);
 vm.runInContext(extract('const states=', '\nconst icons=')+extract('const stat=', '\nconst cls=')+extract('function stats(', 'function alertPanel('),ctx);
 assert.equal(vm.runInContext('dashboardAlerts(ts).special.map(t=>t.id).join()',ctx),'1');
@@ -354,3 +354,12 @@ assert.match(vm.runInContext("targetSummary(shared.people[0],'2026-12')",ctx),/A
 ctx.isEmployee=()=>false;ctx.isAdmin=()=>true;
 assert.match(vm.runInContext("targetSummary(shared.people[0],'2026-12')",ctx),/Edit target/);
 console.log('PASS: Poster and Video membership badges, monthly employee dashboard counts and management target controls.');
+
+const leadScope=vm.createContext({role:'lead:1',previewMode:false,db:{teams:logicalTeams,people:logicalPeople,tasks:logicalWorks},esc:String});
+vm.runInContext(extract('const person=id=>','const unseenWorks=')+extract('const deptOf=', 'function setPreview(')+extract('function statusButton(', 'function overviewWorks('),leadScope);
+assert.equal(vm.runInContext('teams().length',leadScope),6);
+assert.equal(vm.runInContext('works().length',leadScope),3);
+assert.match(vm.runInContext('statusButton(task(1))',leadScope),/data-toggle-work/);
+assert.match(vm.runInContext('statusButton(task(2))',leadScope),/View only/);
+assert.equal(vm.runInContext('canAssign({emp:1,teamId:4})',leadScope),false);
+console.log('PASS: Team leads see all teams but have editing controls only for their own team.');

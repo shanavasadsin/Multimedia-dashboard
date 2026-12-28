@@ -31,7 +31,18 @@ s=await act(who,'person',{id:1,name:'Arun',team:1,email:a},s.data.revision);asse
 s=await act(who,'person',{id:3,name:'Anjali',team:2,email:b},s.data.revision);assert.equal(s.status,200);
 s=await act(who,'leads',{leads:[{id:1,name:'Team lead',email:lead}]},s.data.revision);assert.equal(s.status,200);
 let sa=await api(a),sb=await api(b),sl=await api(lead);
-assert.equal(sa.data.role,'emp:1');assert.equal(sa.data.db.tasks.length,2);assert.equal(sb.data.db.tasks.length,2);assert.equal(sl.data.db.tasks.length,4);assert(!JSON.stringify(sa.data).includes(b));assert.equal((await act(a,'status',{id:5,status:'Completed'},sa.data.revision)).status,404);assert.equal((await act(a,'assign',{emp:1,title:'test',priority:'High'},sa.data.revision)).status,403);
+assert.equal(sa.data.role,'emp:1');assert.equal(sa.data.db.tasks.length,2);assert.equal(sb.data.db.tasks.length,2);assert.equal(sl.data.db.tasks.length,12);
+assert.equal(sl.data.db.teams.length,6);
+assert(sl.data.db.people.every(p=>!('email' in p)));
+assert(sl.data.db.teams.every(t=>!('email' in t)));
+const leadPreview=await api(who,'/api/state?previewLead=1');
+assert.equal(leadPreview.data.leadPreview,true);
+assert.deepEqual(leadPreview.data.db,sl.data.db);
+for(const other of [lead,a])assert.equal((await api(other,'/api/state?previewLead=2')).status,403);
+for(const kind of ['status','approve','changes','delete','submit','deleteSubmission','editSubmission','removeSubmissionFile','assign']){
+ assert.equal((await act(lead,kind,{id:5,emp:1,teamId:1,status:'Completed'},sl.data.revision)).status,404);
+}
+assert(!JSON.stringify(sa.data).includes(b));assert.equal((await act(a,'status',{id:5,status:'Completed'},sa.data.revision)).status,404);assert.equal((await act(a,'assign',{emp:1,title:'test',priority:'High'},sa.data.revision)).status,403);
 let work=await act(lead,'assign',{emp:1,title:'New poster',date:'2026-12-23',priority:'High',special:true},sl.data.revision);assert.equal(work.status,200);let id=work.data.db.tasks.find(x=>x.title==='New poster').id;
 const workChat=(email,workId)=>api(email,'/api/chat?department=design&work='+workId);
 let route=await workChat(a,id);assert.equal(route.status,200);assert.equal(route.data.contacts.length,1);assert.equal(route.data.contacts[0].name,'Team lead');assert.equal(route.data.mention,'Regarding work: New poster (#'+id+')');
@@ -76,9 +87,9 @@ s=await api(who);let videoEmail='editor@example.com',videoLead='videolead@exampl
 s=await act(who,'person',{name:'Video editor',team:4,email:videoEmail},s.data.revision);assert.equal(s.status,200);
 let editor=s.data.db.people.find(p=>p.email===videoEmail);
 s=await act(who,'leads',{leads:[{id:4,name:'Video lead',email:videoLead}]},s.data.revision);assert.equal(s.status,200);
-let vs=await api(videoLead);assert.equal(vs.data.db.teams[0].department,'video');assert.equal(vs.data.db.people.length,1);assert.equal(vs.data.db.tasks.length,0);
-vs=await act(videoLead,'assign',{emp:editor.id,title:'Video edit',date:'2026-12-24',priority:'High'},vs.data.revision);assert.equal(vs.status,200);let vid=vs.data.db.tasks[0].id;
-let ds=await api(lead);assert(!ds.data.db.tasks.some(t=>t.id===vid));assert.equal((await act(lead,'assign',{emp:editor.id,title:'Cross-department',priority:'High'},ds.data.revision)).status,403);
+let vs=await api(videoLead);assert.equal(vs.data.role,'lead:4');assert.equal(vs.data.db.teams.length,6);assert(vs.data.db.people.length>1);
+vs=await act(videoLead,'assign',{emp:editor.id,title:'Video edit',date:'2026-12-24',priority:'High'},vs.data.revision);assert.equal(vs.status,200);let vid=vs.data.db.tasks.find(w=>w.emp===editor.id).id;
+let ds=await api(lead);assert(ds.data.db.tasks.some(t=>t.id===vid));assert.equal((await act(lead,'assign',{emp:editor.id,title:'Cross-department',priority:'High'},ds.data.revision)).status,403);
 let ve=await api(videoEmail);assert.equal(ve.data.db.teams[0].department,'video');assert.equal(ve.data.db.tasks.length,1);
 ve=await act(videoEmail,'submit',{id:vid},ve.data.revision,new File(['123456789'],'clip.mp4',{type:'video/mp4'}));assert.equal(ve.status,200);
 let headers={'oai-authenticated-user-id':'id-'+who,'oai-authenticated-user-email':who,Range:'bytes=2-5'};
@@ -317,8 +328,8 @@ let dualAssigned=await act(videoLead,'assign',{emp:1,teamId:4,title:'Hybrid vide
 assert.equal(dualAssigned.status,200);
 let dualVid=dualAssigned.data.db.tasks.find(w=>w.title==='Hybrid video');
 assert.equal(dualVid.teamId,4);
-assert(!(await api(lead)).data.db.tasks.some(w=>w.id===dualVid.id));
-assert(!(await api(videoLead)).data.db.tasks.some(w=>w.emp===1&&w.teamId===1));
+assert((await api(lead)).data.db.tasks.some(w=>w.id===dualVid.id));
+assert((await api(videoLead)).data.db.tasks.some(w=>w.emp===1&&w.teamId===1));
 assert.equal((await act(lead,'status',{id:dualVid.id,status:'Completed'},dualAssigned.data.revision)).status,404);
 assert.equal((await act(lead,'assign',{emp:1,teamId:4,title:'Unauthorized'},dualAssigned.data.revision)).status,403);
 assert((await api(a)).data.db.tasks.some(w=>w.id===dualVid.id));
@@ -330,7 +341,7 @@ assert.equal((await act(a,'extraWork',{title:'Unauthorized',teamId:5,workDate:'2
 assert.equal((await act(who,'person',{id:1,name:'Arun',teamIds:[1],email:a},dualExtra.data.revision)).status,400);
 assert.equal((await chatDir(a,'all')).data.department,'all');
 assert.equal((await chatDir(a,'video')).data.department,'video');
-assert(!(await ask(lead,'Hybrid video')).data.items.some(w=>w.id===dualVid.id));
+assert((await ask(lead,'Hybrid video')).data.items.some(w=>w.id===dualVid.id));
 assert(!(await api(lead,'/api/ask?q=Hybrid%20video&previewEmployee=1')).data.items.some(w=>w.id===dualVid.id));
 console.log('PASS: Hybrid employee login, work attribution, department access boundaries, extra work, and chat; removal of occupied membership is blocked.');
 // Monthly targets: configurable recurring plans, distinct existing file links, and completion validation.
