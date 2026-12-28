@@ -151,7 +151,10 @@ function openTeamSheet(id){
  const statuses=['Pending','In progress','Completed','On hold'];
  let cols=saved.grid?saved.grid.columns.map(c=>({...c})):sheetFields.map(([key,label,width])=>({label,width,kind:['status','date'].includes(key)?key:'text'}));
  cols.forEach((col,i)=>{
-  col.list=saved.grid?.menus?.columns[i]??(col.kind==='status'?statuses:col.label==='Type'?types:[]);
+  col.list=saved.grid?.menus?.columns[i]??[];
+  // Discard legacy automatic menus once. Explicit choices remain configurable.
+  const legacy=col.kind==='status'?statuses:col.label==='Type'?types:null;
+  if(!saved.grid?.menus?.manual&&legacy&&JSON.stringify(col.list)===JSON.stringify(legacy))col.list=[];
   col.rules=saved.grid?.rules?.[i]??(col.kind==='status'?[{value:'completed',color:'#18754b'},{value:'complete',color:'#18754b'},{value:'in progress',color:'#2254ac'}]:col.label==='Type'?[{value:'ad',color:'#ba1717'}]:[]);
  });
  let rows=saved.rows.map((r,i)=>({menus:{...saved.grid?.menus?.rows[i]},colors:{...saved.grid?.colors?.[i]},cells:saved.grid?[...r]:sheetFields.map(([key])=>r[key]??''),height:saved.grid?.heights[i]||48}));
@@ -166,11 +169,35 @@ function openTeamSheet(id){
  (edit?'<div class="sheet-colors" hidden><strong></strong><select aria-label="Apply color to"><option value="cell">This cell</option><option value="matches">Matching values</option></select>'+['#ba1717','#18754b','#2254ac','#693ab8','#f4b840','#e07ca6','#bce2df','#46576f'].map(color=>'<button type="button" style="background:'+color+'" data-color="'+color+'" aria-label="Apply '+color+'"></button>').join('')+'<input type="color" aria-label="Custom cell color"><button data-color="">Reset color</button><button data-menu>Dropdown settings</button><div class="menu-options" hidden><select aria-label="Dropdown location"><option>This cell</option><option>Whole column</option></select><select aria-label="Dropdown preset"><option>Custom</option><option>Status</option><option>Type</option><option>None</option></select><input aria-label="Dropdown choices" placeholder="Separate choices with commas"><button data-apply>Apply dropdown</button></div></div>':'')+
 
  '<div class="sheet-scroll"><div role="table" aria-label="Work sheet"></div><p class="empty" hidden>No matching rows.</p></div>'+
- '<div class="sheet-bottom"><span role="status"></span><span class="grid-count"></span>'+(edit?(previewMode?'<strong>Preview · Changes won’t be saved</strong>':'<button class="primary" data-save>Save changes</button>'):'')+'</div></section>';
+ '<div class="sheet-bottom"><span role="status"></span><span class="grid-count"></span><div class="sheet-zoom" role="group" aria-label="Sheet zoom"><button data-zoom="-10" aria-label="Zoom out">−</button><button data-zoom="reset" title="Reset zoom">100%</button><button data-zoom="10" aria-label="Zoom in">+</button><button data-zoom="fit">Fit width</button></div>'+(edit?(previewMode?'<strong>Preview · Changes won’t be saved</strong>':'<button data-retry hidden>Retry save</button>'):'')+'</div></section>';
  const panel=modal.firstElementChild,q=s=>panel.querySelector(s),table=q('[role=table]'),info=q('[role=status]'),search=q('[type=search]'),filter=q('select'),date=q('[type=date]'),heading=q('.sheet-top input');
- let dirty=false,saving=false;
- function changed(){dirty=true;info.textContent='Unsaved changes'}
- function layout(){table.style.setProperty('--columns','46px '+cols.map(c=>c.width+'px').join(' ')+(edit?' 44px':''))}
+ const live=edit&&!previewMode,retry=q('[data-retry]');
+ let dirty=false,saving=false,timer,closing=false,changes=0;
+ function changed(){
+  dirty=true;changes++;
+  if(!live)return;
+  retry.hidden=true;info.textContent='Saving…';
+  clearTimeout(timer);timer=setTimeout(saveSheet,750);
+ }
+ function warn(e){if(dirty){e.preventDefault();e.returnValue=''}}
+ if(live)window.addEventListener('beforeunload',warn);
+ let zoom=100,fitting=false;
+ const viewport=q('.sheet-scroll');
+ function updateZoom(){
+  if(fitting){
+   const width=cols.reduce((w,c)=>w+c.width,edit?90:46);
+   zoom=Math.max(1,Math.min(100,Math.floor((viewport.clientWidth-4)*100/width)));
+   viewport.scrollLeft=0;
+  }
+  table.style.zoom=zoom+'%';
+  q('[data-zoom=reset]').textContent=zoom+'%';
+  q('[data-zoom=fit]').setAttribute('aria-pressed',String(fitting));
+  q('[data-zoom="-10"]').disabled=zoom<=10;
+  q('[data-zoom="10"]').disabled=zoom>=200;
+ }
+ const observer=new ResizeObserver(()=>{if(fitting)updateZoom()});
+ observer.observe(viewport);
+ function layout(){if(fitting)updateZoom();table.style.setProperty('--columns','46px '+cols.map(c=>c.width+'px').join(' ')+(edit?' 44px':''))}
  function grip(axis,i){return edit?'<i tabindex="0" role="separator" aria-label="Resize '+axis+' '+(i+1)+'" data-axis="'+axis+'" data-index="'+i+'" title="Drag or use arrow keys"></i>':''}
  function cell(value,c,r){
   const attr=' data-c="'+c+'" data-r="'+r+'" aria-label="'+esc(cols[c].label||'Column '+(c+1))+' '+(r+1)+'" maxlength="10000"'+disabled;
@@ -261,7 +288,7 @@ function openTeamSheet(id){
   const h=e.target;if(!edit||!h.dataset.axis)return;
   e.preventDefault();h.setPointerCapture(e.pointerId);
   const key=h.dataset.axis==='column'?'clientX':'clientY',start=e[key],size=dimension(h);
-  h.onpointermove=ev=>resize(h,size+ev[key]-start);
+  h.onpointermove=ev=>resize(h,size+(ev[key]-start)*100/zoom);
   h.onlostpointercapture=()=>{h.onpointermove=null};
  };
  panel.onkeydown=e=>{
@@ -305,14 +332,30 @@ function openTeamSheet(id){
   }
   changed();
  };
- const leave=()=>!saving&&(!dirty||confirm('Discard unsaved sheet changes?'));
- modal.oncancel=e=>{if(!leave())e.preventDefault()};
- modal.onclose=()=>{modal.oncancel=null;modal.onclose=null};
+ function leave(){
+  if(!dirty){modal.close();return}
+  if(!live||!retry.hidden){
+   if(confirm('Discard unsaved sheet changes?'))modal.close();
+   return;
+  }
+  closing=true;saveSheet();
+ }
+ modal.oncancel=e=>{e.preventDefault();leave()};
+ modal.onclose=()=>{
+  observer.disconnect();clearTimeout(timer);window.removeEventListener('beforeunload',warn);
+  modal.oncancel=null;modal.onclose=null;
+ };
  panel.onclick=async e=>{
   e.stopPropagation();
-  const b=e.target.closest('button');if(!b||saving)return;
+  const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
-  if('exit'in d){if(leave())modal.close();return}
+  if('zoom'in d){
+   fitting=d.zoom==='fit';
+   if(!fitting)zoom=d.zoom==='reset'?100:Math.max(10,Math.min(200,zoom+Number(d.zoom)));
+   updateZoom();return;
+  }
+  if('exit'in d)return leave();
+  if('retry'in d)return saveSheet();
   if('clear'in d){date.value='';refresh();return}
   if(!edit)return;
   if(selected&&('menu'in d||'apply'in d)){
@@ -343,19 +386,34 @@ function openTeamSheet(id){
     row.colors=Object.fromEntries(Object.entries(row.colors).filter(([k])=>+k!==i).map(([k,v])=>[+k>i?+k-1:k,v]));
    });changed();draw();
   }
-  if('save'in d&&dirty&&!previewMode){
-   saving=true;panel.inert=true;info.textContent='Saving…';
-   const data={teamId:studioId,version:saved.version,grid:{title:heading.value,menus:{columns:cols.map(c=>c.list),rows:rows.map(r=>r.menus)},columns:cols.map(({rules,list,...rest})=>rest),rules:cols.map(c=>c.rules),colors:rows.map(r=>r.colors),heights:rows.map(r=>r.height)},rows:rows.map(r=>r.cells)};
+ };
+ async function saveSheet(){
+   if(!live||!dirty||saving)return;
+   clearTimeout(timer);const sent=changes;
+   let success=false; saving=true;retry.hidden=true;info.textContent='Saving…';
+   const data={teamId:studioId,version:saved.version,grid:{title:heading.value,menus:{manual:true,columns:cols.map(c=>c.list),rows:rows.map(r=>r.menus)},columns:cols.map(({rules,list,...rest})=>rest),rules:cols.map(c=>c.rules),colors:rows.map(r=>r.colors),heights:rows.map(r=>r.height)},rows:rows.map(r=>r.cells)};
    try{
     const response=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'saveStudioSheet',revision,data})});
     const state=await response.json();
-    if(!response.ok){info.textContent=state.error||'Save failed';if(response.status===409)await loadShared(true);return}
-    acceptState(state);render();saved=state.db.sheets[studioId];dirty=false;info.textContent='Changes saved';
+    if(!response.ok){
+     info.textContent=state.error||'Save failed';
+     if(response.status===409)await loadShared(true);
+     return;
+    }
+    saved=state.db.sheets[studioId];acceptState(state);render();
+    success=true;dirty=changes!==sent;
+    if(!dirty)info.textContent='All changes saved';
    }catch{info.textContent='Save failed. Please retry.'}
-   finally{panel.inert=false;saving=false}
-  }
- };
- info.textContent=edit?'Edit headings directly. Drag column or row edges to resize.':'View only';
+   finally{
+    saving=false;
+    if(!success){
+     clearTimeout(timer);closing=false;retry.hidden=false;
+    }else if(dirty){
+     clearTimeout(timer);timer=setTimeout(saveSheet,closing?0:500);
+    }else if(closing)modal.close();
+   }
+ }
+ info.textContent=live?'Autosave on':edit?'Preview':'View only';
  draw();modal.showModal();
 }
 function pageHead(title,sub,btn=true,sheetId=null){return '<header class="pagehead"><div><h1>'+esc(title)+'</h1><p>'+esc(sub)+'</p></div><div class="sheet-actions">'+(sheetId?'<button data-team-sheet="'+sheetId+'">▦ Team Sheet</button>':'')+(btn&&canAssign()&&(!role.startsWith('lead:')||(!teamId||teamMember(groupedTeams(teams()).find(t=>t.id===teamId),Number(role.slice(5))))&&(!personId||personTeams(person(personId)).includes(Number(role.slice(5)))))?'<button class="primary" data-assign>＋ Assign work</button>':'')+'</div></header>'}
