@@ -53,7 +53,8 @@ vm.runInContext('assign()',ctx);
 assert.match(ctx.popup,/Assign to<select/);assert.match(ctx.popup,/name="workDate" type="date" required value="2026-12-23"/);assert.match(ctx.popup,/Team<select/);
 assert.match(ctx.popup,/Content<textarea/);assert.match(ctx.popup,/Reference URLs<textarea name="ref"/);
 assert.match(ctx.popup,/Work name<input name="title" required maxlength="150"/);
-for(const field of ['date','priority','special','file'])assert(!ctx.popup.includes('name="'+field+'"'));
+for(const field of ['date','priority','special'])assert(!ctx.popup.includes('name="'+field+'"'));
+assert.match(ctx.popup, /name="file" type="file" multiple/);
 assert(ctx.popup.includes('Arun')&&ctx.popup.includes('Nisha'));
 console.log('PASS: New work form includes separate work name, employee, team, work date, content and reference URLs.');
 
