@@ -675,3 +675,10 @@ dialog:has(.team-sheet){width:min(1560px,97vw);max-width:97vw;padding:0;overflow
 .sheet-zoom button[aria-pressed=true]{background:#615095;color:white}
 .sheet-zoom [data-zoom=reset]{min-width:64px}
 @media(max-width:540px){.sheet-zoom{width:100%;justify-content:center}}
+
+.grid-editor .sheet-cell.has-choice{padding-inline:min(8px,1vw)}
+.grid-editor .sheet-cell.has-choice textarea{height:28px;line-height:20px;padding:4px 0 4px 12px;border-radius:999px 0 0 999px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.grid-editor .sheet-cell.has-choice textarea[readonly]{border-radius:999px;padding-right:12px}
+.grid-editor .sheet-cell.has-choice textarea:focus{outline:none;text-overflow:clip}
+.grid-editor .sheet-cell.has-choice button.pick-choice{height:28px;min-height:28px;border-radius:0 999px 999px 0;box-shadow:none;padding-right:5px;margin-left:-1px}
+.grid-editor .sheet-cell.has-choice button.pick-choice:hover{filter:brightness(.9)}

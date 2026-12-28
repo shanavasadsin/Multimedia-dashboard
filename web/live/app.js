@@ -258,7 +258,7 @@ function openTeamSheet(id){
   const fields=scope.selectedIndex?table.querySelectorAll('[data-c="'+c+'"]'):[selected];
   fields.forEach(field=>{
    field.parentElement.querySelector('.pick-choice')?.remove();
-   field.insertAdjacentHTML('afterend',choiceButton(c,+field.dataset.r));
+   field.insertAdjacentHTML('afterend',choiceButton(c,+field.dataset.r));paint(field);
   });
   changed();
  }
@@ -269,10 +269,19 @@ function openTeamSheet(id){
  }
  function paint(el){
   const r=+el.dataset.r,c=+el.dataset.c,color=colorFor(r,c);
-  if(!/^#[a-f0-9]{6}$/i.test(color||'')){el.style.background='';el.style.color='';return}
+  const pill=(rows[r].menus[c]??cols[c].list).length>0;
+  const container=el.parentElement;
+  container.classList.toggle('has-choice',pill);
+  el.title=pill?el.value:'';
+  if(!/^#[a-f0-9]{6}$/i.test(color||'')){el.style.background=pill?'#e8eaed':'';el.style.color=pill?'#343640':'';syncArrow();return}
   const rgb=color.slice(1).match(/../g).map(h=>parseInt(h,16)/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);
   el.style.background=color;
   el.style.color=rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722>.179?'#111111':'#ffffff';
+  syncArrow();
+  function syncArrow(){
+   const arrow=container.querySelector('.pick-choice');
+   if(arrow){arrow.style.background=el.style.background;arrow.style.color=el.style.color}
+  }
  }
  function selectCell(el){
   if(!edit)return;
