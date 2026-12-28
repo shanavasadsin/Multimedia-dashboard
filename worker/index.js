@@ -117,6 +117,21 @@ function saveTeamSheet(db,m,x){
  db.sheets??={};
  const version=db.sheets[id]?.version||0;
  if(x.version!==version)err(409,'This sheet changed. Reopen it before saving.');
+ const previous=db.sheets[id];
+ if(x.grid){
+  const {columns,heights,title}=x.grid;
+  const valid=(v,n)=>typeof v==='string'&&v.length<=n;
+  const size=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
+  if(!valid(title,120)||!Array.isArray(columns)||!size(columns.length,1,60)||
+    columns.some(c=>!valid(c?.label,100)||!size(c.width,72,900)||!['text','status','date'].includes(c.kind))||
+    !Array.isArray(heights)||heights.length!==x.rows.length||heights.some(h=>!size(h,36,480))||
+    x.rows.some(row=>!Array.isArray(row)||row.length!==columns.length||row.some(value=>!valid(value,10000))))err(400,'Invalid worksheet layout or cell length.');
+  const sheet={version:version+1,grid:{title,columns:columns.map(({label,width,kind})=>({label,width,kind})),heights},rows:x.rows};
+  if(new TextEncoder().encode(JSON.stringify(sheet)).length>1400000)err(400,'Sheet is too large to save.');
+  db.sheets[id]=sheet;
+  return;
+ }
+ if(previous?.grid)err(409,'Refresh to use the editable worksheet.');
  const fields={task:180,type:48,content:500,assigned:100,status:20,link:1500,reach:100,remark:500,date:10,time:60,shoot:180};
  const rows=x.rows.map(raw=>{
   const row={};
