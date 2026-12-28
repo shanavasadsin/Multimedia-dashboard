@@ -871,3 +871,12 @@ body:has(.phone-drawer[open]){overflow:hidden}
  .content .chat-shell.panel{height:calc(100dvh - 150px - env(safe-area-inset-bottom))}
  html{scroll-padding:65px 0 85px}
 }
+dialog.phone-drawer{background:var(--nav);overflow-y:auto}
+.phone-drawer nav{gap:6px;border-top:0;padding-top:0}
+.phone-drawer nav small{color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.06em;margin:0 10px 5px}
+.phone-drawer nav .nav-group{display:grid;grid-template-columns:1fr;gap:2px;border:1px solid var(--line);border-radius:15px;padding:3px}
+.phone-drawer nav button{width:100%;gap:10px;padding:7px 10px;border-radius:12px;font-size:14px}
+.phone-drawer nav .icon{width:30px;height:30px;border-radius:50%;background:var(--surface);color:var(--ink)}
+.phone-drawer nav .icon svg{width:17px;height:17px}
+.phone-drawer nav button.active{background:var(--ink);color:var(--surface);box-shadow:none}
+.phone-drawer nav .unread-count{margin-left:auto}

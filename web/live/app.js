@@ -849,7 +849,6 @@ function sidebarNavigation(employee,admin,current,unread=0,mode="desktop"){
  const item=n=>'<button data-page="'+n+'" class="'+(current===n?'active':'')+'" '+(current===n?'aria-current="page"':'')+'><span class="icon" aria-hidden="true">'+icons[n]+'</span>'+n+(employee&&n==='My Works'&&unread?'<span class="unread-count" aria-label="'+unread+' unseen works">'+unread+'</span>':'')+'</button>';
  const primary=['Dashboard',employee?'My Works':'Teams','Chat','Work Gallery','Reports'];
  if(mode==='bottom')return primary.map(item).join('');
- if(mode==='drawer')return groups.flat().filter(n=>!primary.includes(n)).map(item).join('');
  return groups.map(group=>group.length===1?item(group[0]):'<div class="nav-group" role="group" aria-label="'+esc(group.join(' and '))+'">'+group.map(item).join('')+'</div>').join('');
 }
 function newWorkNotice(count){
@@ -1128,7 +1127,7 @@ document.addEventListener('click',async e=>{let b=e.target.closest('button');if(
 if(d.phoneMenu!==undefined){
  const drawer=document.createElement('dialog');
  drawer.className='phone-drawer';drawer.setAttribute('aria-label','Workspace menu');
- drawer.innerHTML='<header><strong>MULTIMEDIA HUB</strong><button aria-label="Close menu" autofocus>×</button></header>'+departmentSwitch()+'<nav aria-label="More sections">'+sidebarNavigation(isEmployee(),isAdmin(),page,0,'drawer')+'</nav>'+app.querySelector('.live-account').outerHTML;
+ drawer.innerHTML='<header><strong>MULTIMEDIA HUB</strong><button aria-label="Close menu" autofocus>×</button></header>'+departmentSwitch()+'<nav aria-label="Workspace sections"><small>WORKSPACE</small>'+sidebarNavigation(isEmployee(),isAdmin(),page,unseenWorks().length,'drawer')+'</nav>'+app.querySelector('.live-account').outerHTML;
  app.append(drawer);
  drawer.addEventListener('click',event=>{if(event.target.closest('button')||event.clientX>drawer.getBoundingClientRect().right)drawer.close()});
  drawer.onclose=()=>drawer.remove();
