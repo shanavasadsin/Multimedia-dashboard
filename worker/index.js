@@ -134,6 +134,7 @@ function saveTeamSheet(db,m,x){
    if(!Array.isArray(menus.columns)||menus.columns.length!==columns.length||!menus.columns.every(list)||
       !Array.isArray(menus.rows)||menus.rows.length!==x.rows.length||menus.rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)||Object.entries(row).some(([k,v])=>!/^([0-9]|[1-5][0-9])$/.test(k)||+k>=columns.length||!list(v))))err(400,'Invalid dropdown options.');
    sheet.grid.menus={columns:menus.columns,rows:menus.rows};
+   if(menus.manual===true)sheet.grid.menus.manual=true;
   }
   if(previous?.grid?.rules&&rules===undefined)err(409,'Refresh to use the latest worksheet.');
   if(rules!==undefined||colors!==undefined){
