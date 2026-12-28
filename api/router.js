@@ -1,3 +1,4 @@
+import {driveBucket} from '../portable/drive.js';
 import {b2Bucket,full} from '../portable/b2.js';
 import {firebaseEnv} from '../portable/firestore.js';
 import worker from '../dist/server/index.js';
@@ -17,7 +18,7 @@ function storageUnavailable(){
 export function makeHandler(config=process.env,envFactory=createEnv){
   const firebase=Boolean(config.FIREBASE_SERVICE_ACCOUNT_B64);
   const b2=firebase && Boolean(config.B2_BUCKET_ID && config.B2_KEY_ID && config.B2_APPLICATION_KEY);
-  const storageEnabled=b2||!firebase && storageKeys.every(key=>Boolean(config[key]?.trim()));
+  const legacyStorage=b2||!firebase && storageKeys.every(key=>Boolean(config[key]?.trim()));
   return async function handler(incoming){
     try{
       if((!firebase && (!config.CF_D1_API_TOKEN||!config.CF_D1_DATABASE_ID||!config.CF_ACCOUNT_ID))||required.some(k=>!config[k])||config.AUTH_SECRET.length<32)return Response.json({error:'Workspace hosting configuration is incomplete. See README.md.'},{status:503});
@@ -31,10 +32,21 @@ export function makeHandler(config=process.env,envFactory=createEnv){
       const identity=session(config,req);
       if(!identity && url.pathname==='/api/state')return Response.json({error:'Sign in to access Multimedia Hub.'},{status:401});
       const services=firebase?firebaseEnv(config):envFactory(config);
+      const drive=firebase&&!b2&&identity&&(/^\/api\//.test(url.pathname)||url.pathname.endsWith('/style.css'))?await driveBucket(config,services.storageDb):null;
+      const storageEnabled=legacyStorage||!!drive;
+      if(firebase&&!b2&&identity&&url.pathname==='/api/state'){
+        const response=await worker.fetch(req,services);
+        if(!response.ok)return response;
+        const state=await response.json();
+        if(state.role==='admin'&&identity.email===config.DESIGN_HUB_OWNER_EMAIL.trim().toLowerCase()){
+          state.drive=drive?{email:drive.email,...await drive.usage().catch(()=>({error:true}))}:{};
+        }
+        return Response.json(state,{headers:{'Cache-Control':'no-store'}});
+      }
       // Cleanup of old attachment metadata must never contact an unconfigured bucket.
       const env=storageEnabled ? services : {...services,BUCKET:{delete:async()=>{}}};
-      if(b2){
-        env.BUCKET=b2Bucket(config,services.storageDb);
+      if(b2||drive){
+        env.BUCKET=drive||b2Bucket(config,services.storageDb);
         if(url.pathname==='/api/state'){
           const response=await worker.fetch(req,env);
           if(!response.ok)return response;
