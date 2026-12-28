@@ -127,7 +127,14 @@ function saveTeamSheet(db,m,x){
     !Array.isArray(heights)||heights.length!==x.rows.length||heights.some(h=>!size(h,36,480))||
     x.rows.some(row=>!Array.isArray(row)||row.length!==columns.length||row.some(value=>!valid(value,10000))))err(400,'Invalid worksheet layout or cell length.');
   const sheet={version:version+1,grid:{title,columns:columns.map(({label,width,kind})=>({label,width,kind})),heights},rows:x.rows};
-  const {rules,colors}=x.grid;
+  const {menus,rules,colors}=x.grid;
+  if(previous?.grid?.menus&&menus===undefined)err(409,'Refresh to use the latest worksheet.');
+  if(menus!==undefined){
+   const list=a=>Array.isArray(a)&&a.length<=50&&a.every(v=>valid(v,100)&&v.trim());
+   if(!Array.isArray(menus.columns)||menus.columns.length!==columns.length||!menus.columns.every(list)||
+      !Array.isArray(menus.rows)||menus.rows.length!==x.rows.length||menus.rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)||Object.entries(row).some(([k,v])=>!/^([0-9]|[1-5][0-9])$/.test(k)||+k>=columns.length||!list(v))))err(400,'Invalid dropdown options.');
+   sheet.grid.menus={columns:menus.columns,rows:menus.rows};
+  }
   if(previous?.grid?.rules&&rules===undefined)err(409,'Refresh to use the latest worksheet.');
   if(rules!==undefined||colors!==undefined){
    const color=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
