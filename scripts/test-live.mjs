@@ -391,3 +391,18 @@ assert.equal(futureDone.data.db.targetMonths.find(t=>t.month==='2027-01').progre
 console.log('PASS: Regular poster count automatically updates on completion, reopening, multi-file submission and category change; recurring month and management views match.');
 assert.deepEqual((await ask(who,'Total members')).data,(await ask(who,'Total employees')).data);
 assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.text));
+
+{
+ const email='extrahead@example.com';
+ const rev=(await api(who)).data.revision;
+ assert.equal((await act(a,'addHead',{email},rev)).status,403);
+ const added=await act(who,'addHead',{email},rev);
+ assert.equal(added.status,200);
+ const h=await api(email);
+ assert.equal(h.data.role,'admin');
+ assert(h.data.heads.includes(email));
+ assert.equal((await act(email,'removeHead',{email:who},h.data.revision)).status,403);
+ assert.equal((await act(who,'removeHead',{email},h.data.revision)).status,200);
+ assert.equal((await api(email)).status,403);
+ console.log('PASS: Team Head grant, owner protection and removal');
+}
