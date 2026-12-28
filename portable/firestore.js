@@ -41,7 +41,9 @@ export function workspaceStore(db) {
   }
   // Limit compatibility to the worker's fixed operations. No client SQL runs.
   const inbox=root.collection('counters').doc('inbox');
-  return {async inbox(){return (await inbox.get()).data()||{}},async since(thread,id){
+  return {async chatMessage(thread,id){
+    return (await messages(thread).doc(String(id)).get()).data();
+  },async inbox(){return (await inbox.get()).data()||{}},async since(thread,id){
     const result=await messages(thread).orderBy('id').startAfter(id).limit(60).get();
     return result.docs.map(d=>d.data());
   },prepare(sql){
