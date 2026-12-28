@@ -166,7 +166,8 @@ function openTeamSheet(id){
  modal.innerHTML='<section class="team-sheet grid-editor"><div class="sheet-top"><input aria-label="Sheet title" maxlength="120" value="'+esc(title)+'"'+disabled+'><button data-exit aria-label="Close team sheet">×</button></div>'+
  '<div class="sheet-tools"><input type="search" placeholder="Search rows" aria-label="Search rows"><select aria-label="Filter status">'+options(['All statuses',...statuses],'All statuses')+'</select>'+
  '<label>Date <input type="date" aria-label="Filter by date"></label><button data-clear hidden>Clear date</button>'+
- (edit?'<button data-row>＋ Add row</button><button data-col>＋ Add column</button>':'<strong>View only</strong>')+'</div>'+
+ (edit?'<button data-row>＋ Add row</button><button data-col>＋ Add column</button><button data-band-add>＋ Add heading</button>':'<strong>View only</strong>')+'</div>'+
+ (edit?'<div class="band-tools" hidden><input aria-label="Group heading" maxlength="120" placeholder="Heading"><label>From <select aria-label="From column"></select></label><label>To <select aria-label="To column"></select></label><input type="color" aria-label="Heading color"><button data-band-delete>Remove heading</button><button data-band-close>Done</button></div>':'')+
  (edit?'<div class="sheet-colors" hidden><strong></strong><select aria-label="Apply color to"><option value="cell">This cell</option><option value="matches">Matching values</option></select>'+palette.map(color=>'<button type="button" style="background:'+color+'" data-color="'+color+'" aria-label="Apply '+color+'"></button>').join('')+'<input type="color" aria-label="Custom cell color"><button data-color="">Reset color</button><button data-menu>Dropdown settings</button><div class="menu-options" hidden><select aria-label="Dropdown location"><option>This cell</option><option>Whole column</option></select><select aria-label="Dropdown preset"><option>Custom</option><option>Status</option><option>Type</option><option>None</option></select><input aria-label="Dropdown choices" placeholder="Separate choices with commas"><div class="choice-colors"></div></div></div>':'')+
 
  '<div popover="auto" class="choice-popup" aria-label="Dropdown options"></div><div class="sheet-scroll"><div role="table" aria-label="Work sheet"></div><p class="empty" hidden>No matching rows.</p></div>'+
@@ -200,11 +201,16 @@ function openTeamSheet(id){
  observer.observe(viewport);
  function layout(){if(fitting)updateZoom();table.style.setProperty('--columns','46px '+cols.map(c=>c.width+'px').join(' ')+(edit?' 44px':''))}
  function grip(axis,i){return edit?'<i tabindex="0" role="separator" aria-label="Resize '+axis+' '+(i+1)+'" data-axis="'+axis+'" data-index="'+i+'" title="Drag or use arrow keys"></i>':''}
+ function isoDay(value){
+  const m=value.trim().match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+  return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):value.trim();
+ }
  function cell(value,c,r){
   const attr=' data-c="'+c+'" data-r="'+r+'" aria-label="'+esc(cols[c].label||'Column '+(c+1))+' '+(r+1)+'" maxlength="10000"'+disabled;
 
   return '<div role="cell" class="sheet-cell"><textarea rows="1"'+attr+'>'+esc(value)+'</textarea>'+
    choiceButton(c,r)+
+   (edit&&cols[c].kind==='date'?'<input class="sheet-calendar" type="date" aria-label="Pick date '+(r+1)+'" title="Choose date" value="'+esc(isoDay(value))+'">':'')+
    '<a target="_blank" rel="noopener noreferrer" aria-label="Open link" '+(safeLink(value)?'href="'+esc(safeLink(value))+'"':'hidden')+'>↗</a></div>';
  }
  let selected=null;
@@ -294,6 +300,7 @@ function openTeamSheet(id){
  }
  function selectCell(el){
   if(!edit)return;
+  if(el)hideBand();
   q('.cell-picked')?.classList.remove('cell-picked');
   q('.menu-options').hidden=true;
   selected=el;
@@ -320,11 +327,37 @@ function openTeamSheet(id){
   changed();selectCell(selected);
  }
  panel.onfocusin=e=>{if(e.target.dataset.r!==undefined)selectCell(e.target)};
+ let bands=(saved.grid?.bands||[]).map(b=>({...b})),activeBand=null;
+ const tools=q('.band-tools');
+ function hideBand(){if(tools)tools.hidden=true;activeBand=null}
+ function renderBands(){
+  const box=q('.sheet-bands');
+  box.hidden=!bands.length;
+  box.innerHTML=bands.map(({start,end,name,color},i)=>{
+   const [r,g,b]=color.slice(1).match(/../g).map(x=>parseInt(x,16));
+   const ink=r*.299+g*.587+b*.114>148?'#211f24':'#fff';
+   return '<button data-band="'+i+'" '+(edit?'':'disabled')+' style="grid-column:'+(start+2)+' / '+(end+3)+';grid-row:1;background:'+color+';color:'+ink+'" title="'+esc(name)+'">'+esc(name||'Heading')+'</button>';
+  }).join('');
+ }
+ function ranges(){
+  const [from,to]=tools.querySelectorAll('select');
+  const labels=cols.map((col,i)=>[i,(i>=26?String.fromCharCode(64+Math.floor(i/26)):'')+String.fromCharCode(65+i%26)+' · '+col.label]);
+  const free=(a,b)=>!bands.some(h=>h!==activeBand&&h.start<=b&&h.end>=a);
+  from.innerHTML=options(labels.filter(([i])=>free(i,i)),activeBand.start);
+  to.innerHTML=options(labels.filter(([i])=>i>=activeBand.start&&free(activeBand.start,i)),activeBand.end);
+ }
+ function editBand(band){
+  selectCell(null);activeBand=band;tools.hidden=false;
+  const input=tools.querySelector('input');
+  input.value=band.name;tools.querySelector('[type=color]').value=band.color;
+  ranges();input.select();
+ }
  function draw(){
+  hideBand();
   selectCell(null);layout();
-  table.innerHTML='<div role="row" class="sheet-row sheet-labels"><span>#</span>'+cols.map((c,i)=>'<span role="columnheader"><input aria-label="Heading '+(i+1)+'" data-heading="'+i+'" maxlength="100" value="'+esc(c.label)+'"'+disabled+'>'+(edit&&cols.length>1?'<button title="Remove column" aria-label="Remove column '+(i+1)+'" data-remove-col="'+i+'">×</button>':'')+grip('column',i)+'</span>').join('')+'</div>'+
+  table.innerHTML='<div class="sheet-headings"><div class="sheet-bands" role="row"></div><div role="row" class="sheet-row sheet-labels"><span>#</span>'+cols.map((c,i)=>'<span role="columnheader"><input aria-label="Heading '+(i+1)+'" data-heading="'+i+'" maxlength="100" value="'+esc(c.label)+'"'+disabled+'>'+(edit&&cols.length>1?'<button title="Remove column" aria-label="Remove column '+(i+1)+'" data-remove-col="'+i+'">×</button>':'')+grip('column',i)+'</span>').join('')+'</div></div>'+
    rows.map((row,r)=>'<div role="row" class="sheet-row" style="height:'+row.height+'px"><span class="sheet-index" role="rowheader">'+(r+1)+grip('row',r)+'</span>'+row.cells.map((v,c)=>cell(v,c,r)).join('')+(edit?'<button data-remove-row="'+r+'" aria-label="Remove row '+(r+1)+'">×</button>':'')+'</div>').join('');
-  table.querySelectorAll('[data-r]').forEach(paint);refresh();
+  renderBands();table.querySelectorAll('[data-r]').forEach(paint);refresh();
  }
  function refresh(){
   const si=cols.findIndex(c=>c.kind==='status'),di=cols.findIndex(c=>c.kind==='date');
@@ -333,7 +366,7 @@ function openTeamSheet(id){
   rows.forEach(({cells},i)=>{
    const el=table.children[i+1];
    el.dataset.state=cells[si]||'';
-   el.hidden=(si>=0&&filter.selectedIndex>0&&cells[si]!==filter.value)||(di>=0&&!!date.value&&date.value!==cells[di])||!cells.join(' ').toLowerCase().includes(search.value.trim().toLowerCase());
+   el.hidden=(si>=0&&filter.selectedIndex>0&&cells[si]!==filter.value)||(di>=0&&!!date.value&&date.value!==isoDay(cells[di]))||!cells.join(' ').toLowerCase().includes(search.value.trim().toLowerCase());
    if(!el.hidden)visible++;
   });
   q('.grid-count').textContent=visible+' / '+rows.length+' rows';
@@ -383,6 +416,22 @@ function openTeamSheet(id){
  panel.oninput=e=>{
   const t=e.target,d=t.dataset;
 
+  if(edit&&t.matches('.sheet-calendar')){
+   const field=t.parentElement.querySelector('textarea');
+   field.value=t.value.split('-').reverse().join('/');
+   field.dispatchEvent(new Event('input',{bubbles:true}));return
+  }
+  if(activeBand&&tools.contains(t)){
+   if(t.type==='color')activeBand.color=t.value;
+   else if(t.tagName==='SELECT'){
+    if(t===tools.querySelector('select')){
+     activeBand.start=+t.value;
+     if(activeBand.end<activeBand.start||bands.some(h=>h!==activeBand&&h.start<=activeBand.end&&h.end>=activeBand.start))activeBand.end=activeBand.start;
+    }else activeBand.end=+t.value;
+    ranges();
+   }else activeBand.name=t.value;
+   renderBands();changed();return
+  }
   if(t.matches('[aria-label="Dropdown preset"]')){
    const input=q('.menu-options input');
    input.value=([[],statuses,types,[]][t.selectedIndex]).join(', ');
@@ -398,6 +447,8 @@ function openTeamSheet(id){
   if(d.heading!==undefined)cols[d.heading].label=t.value;
   if(d.r!==undefined){
    rows[d.r].cells[d.c]=t.value;paint(t);selectCell(t);
+   const picker=t.parentElement.querySelector('.sheet-calendar');
+   if(picker&&picker.value!==isoDay(t.value))picker.value=isoDay(t.value);
    const a=t.parentElement.querySelector('a'),url=safeLink(t.value);
    a.hidden=!url;if(url)a.href=url;else a.removeAttribute('href');
    if(cols[d.c].kind==='status')t.closest('.sheet-row').dataset.state=t.value;
@@ -419,6 +470,9 @@ function openTeamSheet(id){
  };
  panel.onclick=async e=>{
   e.stopPropagation();
+  if(e.target.matches('.sheet-calendar')&&e.target.showPicker){
+   e.preventDefault();e.target.showPicker();return
+  }
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
   if('zoom'in d){
@@ -430,6 +484,17 @@ function openTeamSheet(id){
   if('retry'in d)return saveSheet();
   if('clear'in d){date.value='';refresh();return}
   if(!edit)return;
+  if('bandAdd'in d){
+   const start=cols.findIndex((_,i)=>!bands.some(h=>h.start<=i&&h.end>=i));
+   if(start<0){info.textContent='Shorten a heading or add a column first.';return}
+   const band={start,end:start,name:'New heading',color:bands.length?'#8200df':'#ffffff'};
+   bands.push(band);renderBands();changed();editBand(band);return
+  }
+  if('band'in d)return editBand(bands[d.band]);
+  if('bandClose'in d)return hideBand();
+  if('bandDelete'in d&&activeBand){
+   bands=bands.filter(h=>h!==activeBand);hideBand();renderBands();changed();return
+  }
   if(b.matches('.pick-choice'))return openChoices(b);
   if(selected&&'menu'in d){
    const r=+selected.dataset.r,c=+selected.dataset.c,box=q('.menu-options');
@@ -445,6 +510,9 @@ function openTeamSheet(id){
   }
   if('removeRow'in d&&confirm('Remove this row and its contents when saved?')){rows.splice(+d.removeRow,1);changed();draw()}
   if('removeCol'in d&&cols.length>1&&confirm('Remove this column and its contents when saved?')){
+   const idx=+d.removeCol;
+   bands=bands.filter(h=>h.start!==idx||h.end!==idx);
+   for(const h of bands){if(h.start>idx)h.start--;if(h.end>=idx)h.end--}
    cols.splice(+d.removeCol,1);rows.forEach(row=>{
     const i=+d.removeCol;row.cells.splice(i,1);
     row.menus=Object.fromEntries(Object.entries(row.menus).filter(([k])=>+k!==i).map(([k,v])=>[+k>i?+k-1:k,v]));
@@ -456,7 +524,7 @@ function openTeamSheet(id){
    if(!live||!dirty||saving)return;
    clearTimeout(timer);const sent=changes;
    let success=false; saving=true;retry.hidden=true;info.textContent='Saving…';
-   const data={teamId:studioId,version:saved.version,grid:{title:heading.value,menus:{manual:true,columns:cols.map(c=>c.list),rows:rows.map(r=>r.menus)},columns:cols.map(({rules,list,...rest})=>rest),rules:cols.map(c=>c.rules),colors:rows.map(r=>r.colors),heights:rows.map(r=>r.height)},rows:rows.map(r=>r.cells)};
+   const data={teamId:studioId,version:saved.version,grid:{title:heading.value,bands,menus:{manual:true,columns:cols.map(c=>c.list),rows:rows.map(r=>r.menus)},columns:cols.map(({rules,list,...rest})=>rest),rules:cols.map(c=>c.rules),colors:rows.map(r=>r.colors),heights:rows.map(r=>r.height)},rows:rows.map(r=>r.cells)};
    try{
     const response=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'saveStudioSheet',revision,data})});
     const state=await response.json();
