@@ -140,110 +140,143 @@ const sheetFields=[
  ['reach','Performance / Reach',175,100],['remark','Remark',190,500],
  ['date','Date',165,10],['time','Time',155,60],['shoot','Shoot details',190,180]
 ];
-function sheetRow(row,index,editable){
- const cells=sheetFields.map(([key,label,width,max])=>{
-  const value=row[key]||(key==='status'?'Pending':'');
-  const attr=' name="'+key+'" aria-label="'+label+' '+index+'" '+(editable?'':'disabled');
-  let field=key==='status'?'<select'+attr+'>'+options(['Pending','In progress','Completed','On hold'],value)+'</select>':
-   '<input'+attr+' maxlength="'+max+'" type="'+(key==='date'?'date':key==='link'?'url':'text')+'" value="'+esc(value)+'"'+
-    (key==='assigned'?' list="sheetPeople"':key==='type'?' list="sheetTypes"':key==='time'?' placeholder="10:30–12:00"':'')+'>';
-  if(key==='link')field+='<a title="Open link" aria-label="Open link '+index+'" target="_blank" rel="noopener noreferrer" '+(safeLink(value)?'href="'+esc(safeLink(value))+'"':'hidden')+'>↗</a>';
-  return '<div class="sheet-cell" role="cell">'+field+'</div>';
- }).join('');
- return '<div class="sheet-row" role="row"><span class="sheet-index" role="rowheader">'+index+'</span>'+cells+(editable?'<button type="button" data-drop aria-label="Remove row '+index+'">×</button>':'')+'</div>';
-}
 function openTeamSheet(id){
  const current=allDb.teams.find(t=>t.id===Number(id));
  if(!current||isEmployee())return;
  const ids=allDb.teams.filter(t=>t.name===current.name).map(t=>t.id);
  const studioId=Math.min(...ids);
- const editable=!previewMode&&(isAdmin()||ids.some(id=>role==='lead:'+id));
- const saved=allDb.sheets?.[studioId]||{version:0,rows:[]};
- const peopleList=allDb.people.filter(p=>personTeams(p).some(id=>ids.includes(id))).map(p=>p.name);
- const layout='46px '+sheetFields.map(f=>f[2]+'px').join(' ')+(editable?' 44px':'');
- const headers=sheetFields.map(f=>'<span role="columnheader">'+f[1]+'</span>').join('');
- const display=html=>{modal.innerHTML=html;if(!modal.open)modal.showModal()};
- display('<section class="team-sheet"><div class="sheet-top"><div><h2>'+esc(current.name)+' · Team Sheet</h2><span class="sub" id="sheetCount"></span></div><button data-exit aria-label="Close team sheet">×</button></div>'+
- '<div class="sheet-tools">'+
- '<input type="search" placeholder="Search rows" aria-label="Search rows"><select aria-label="Filter status">'+options(['All statuses','Pending','In progress','Completed','On hold'],'All statuses')+'</select>'+
- '<label style="display:flex;align-items:center;gap:7px">Date <input style="flex:none;width:155px" type="date" aria-label="Filter by date"></label><button data-clear-date hidden>Clear date</button>'+
- (editable?'<button data-append>＋ Add row</button>':'<strong>View only</strong>')+'</div>'+
- '<datalist id="sheetPeople">'+options(peopleList,'')+'</datalist><datalist id="sheetTypes">'+options(['Ad','Poster','Carousel','Video','Reel','Shoot'],'')+'</datalist>'+
- '<div class="sheet-scroll"><div role="table" aria-label="Team sheet" style="--columns:'+layout+'"><div class="sheet-row sheet-labels" role="row"><span>#</span>'+headers+'</div><div id="sheetRows" role="rowgroup"></div></div><p class="empty" hidden>No matching rows.</p></div>'+
- '<div class="sheet-bottom"><span role="status">'+(editable?'Edit cells directly. Save changes before leaving.':'Only this team’s incharge and Team Heads can edit.')+'</span>'+(editable?'<button class="primary" data-save>Save changes</button>':'')+'</div></section>');
- const panel=modal.querySelector('.team-sheet'),body=panel.querySelector('#sheetRows'),info=panel.querySelector('[role=status]');
- const search=panel.querySelector('[type=search]'),filter=panel.querySelector('.sheet-tools select'),day=panel.querySelector('.sheet-tools [type=date]');
+ const edit=!previewMode&&(isAdmin()||ids.some(i=>role==='lead:'+i));
+ let saved=allDb.sheets?.[studioId]||{version:0,rows:[]};
+ let cols=saved.grid?saved.grid.columns.map(c=>({...c})):sheetFields.map(([key,label,width])=>({label,width,kind:['status','date'].includes(key)?key:'text'}));
+ let rows=saved.rows.map((r,i)=>({cells:saved.grid?[...r]:sheetFields.map(([key])=>r[key]??''),height:saved.grid?.heights[i]||48}));
+ const disabled=edit?'':' readonly';
+ const blank=()=>({cells:cols.map(()=>''),height:48});
+ if(!rows.length&&edit)rows=[blank(),blank(),blank()];
+ const statuses=['Pending','In progress','Completed','On hold'];
+ const title=saved.grid?.title??current.name+' · Work Sheet';
+ modal.innerHTML='<section class="team-sheet grid-editor"><div class="sheet-top"><input aria-label="Sheet title" maxlength="120" value="'+esc(title)+'"'+disabled+'><button data-exit aria-label="Close team sheet">×</button></div>'+
+ '<div class="sheet-tools"><input type="search" placeholder="Search rows" aria-label="Search rows"><select aria-label="Filter status">'+options(['All statuses',...statuses],'All statuses')+'</select>'+
+ '<label>Date <input type="date" aria-label="Filter by date"></label><button data-clear hidden>Clear date</button>'+
+ (edit?'<button data-row>＋ Add row</button><button data-col>＋ Add column</button>':'<strong>View only</strong>')+'</div>'+
+ '<datalist id="gridStatuses">'+options(statuses,'')+'</datalist>'+
+ '<div class="sheet-scroll"><div role="table" aria-label="Work sheet"></div><p class="empty" hidden>No matching rows.</p></div>'+
+ '<div class="sheet-bottom"><span role="status"></span><span class="grid-count"></span>'+(edit?'<button class="primary" data-save>Save changes</button>':'')+'</div></section>';
+ const panel=modal.firstElementChild,q=s=>panel.querySelector(s),table=q('[role=table]'),info=q('[role=status]'),search=q('[type=search]'),filter=q('select'),date=q('[type=date]'),heading=q('.sheet-top input');
  let dirty=false,saving=false;
- const entries=()=>Array.from(body.children);
- const read=el=>Object.fromEntries([...el.querySelectorAll('[name]')].map(f=>[f.name,f.value.trim()]));
- const filled=row=>sheetFields.some(([k])=>k!=='status'&&k!=='date'&&row[k])||row.status!=='Pending';
- function refresh(apply=false){
-  panel.querySelector('[data-clear-date]').hidden=!day.value;
-  let total=0,done=0;
-  for(const el of entries()){
-   const r=read(el);
-   el.dataset.state=r.status;
-   if(apply)el.hidden=(day.value!==''&&r.date!==day.value)||(filter.selectedIndex>0&&r.status!==filter.value)||!Object.values(r).join(' ').toLowerCase().includes(search.value.trim().toLowerCase());
-   if(!el.hidden&&filled(r)){total++;if(r.status==='Completed')done++}
-  }
-  panel.querySelector('#sheetCount').textContent=done+' completed / '+total+' tasks';
-  panel.querySelector('.empty').hidden=entries().some(e=>!e.hidden);
+ function changed(){dirty=true;info.textContent='Unsaved changes'}
+ function layout(){table.style.setProperty('--columns','46px '+cols.map(c=>c.width+'px').join(' ')+(edit?' 44px':''))}
+ function grip(axis,i){return edit?'<i tabindex="0" role="separator" aria-label="Resize '+axis+' '+(i+1)+'" data-axis="'+axis+'" data-index="'+i+'" title="Drag or use arrow keys"></i>':''}
+ function cell(value,c,r){
+  const attr=' data-c="'+c+'" data-r="'+r+'" aria-label="'+esc(cols[c].label||'Column '+(c+1))+' '+(r+1)+'" maxlength="10000"'+disabled;
+  return '<div role="cell" class="sheet-cell">'+(cols[c].kind==='status'?'<input list="gridStatuses"'+attr+' value="'+esc(value)+'">':'<textarea rows="1"'+attr+'>'+esc(value)+'</textarea>')+
+   '<a target="_blank" rel="noopener noreferrer" aria-label="Open link" '+(safeLink(value)?'href="'+esc(safeLink(value))+'"':'hidden')+'>↗</a></div>';
  }
- function populate(){
-  const rows=saved.rows.length?saved.rows:editable?[{},{},{}]:[];
-  body.innerHTML=rows.map((row,i)=>sheetRow(row,i+1,editable)).join('');
-  refresh(true);
+ function draw(){
+  layout();
+  table.innerHTML='<div role="row" class="sheet-row sheet-labels"><span>#</span>'+cols.map((c,i)=>'<span role="columnheader"><input aria-label="Heading '+(i+1)+'" data-heading="'+i+'" maxlength="100" value="'+esc(c.label)+'"'+disabled+'>'+(edit&&cols.length>1?'<button title="Remove column" aria-label="Remove column '+(i+1)+'" data-remove-col="'+i+'">×</button>':'')+grip('column',i)+'</span>').join('')+'</div>'+
+   rows.map((row,r)=>'<div role="row" class="sheet-row" style="height:'+row.height+'px"><span class="sheet-index" role="rowheader">'+(r+1)+grip('row',r)+'</span>'+row.cells.map((v,c)=>cell(v,c,r)).join('')+(edit?'<button data-remove-row="'+r+'" aria-label="Remove row '+(r+1)+'">×</button>':'')+'</div>').join('');
+  refresh();
  }
- populate();
- const leave=()=>!saving&&(!dirty||confirm('Discard unsaved sheet changes?'));
- modal.oncancel=e=>{if(!leave())e.preventDefault()};
- modal.onclose=()=>{modal.oncancel=null;modal.onclose=null};
- function changed(){dirty=true;info.textContent='Unsaved changes';refresh()}
+ function refresh(){
+  const si=cols.findIndex(c=>c.kind==='status'),di=cols.findIndex(c=>c.kind==='date');
+  filter.hidden=si<0;date.parentElement.hidden=di<0;q('[data-clear]').hidden=di<0||!date.value;
+  let visible=0;
+  rows.forEach(({cells},i)=>{
+   const el=table.children[i+1];
+   el.dataset.state=cells[si]||'';
+   el.hidden=(si>=0&&filter.selectedIndex>0&&cells[si]!==filter.value)||(di>=0&&!!date.value&&date.value!==cells[di])||!cells.join(' ').toLowerCase().includes(search.value.trim().toLowerCase());
+   if(!el.hidden)visible++;
+  });
+  q('.grid-count').textContent=visible+' / '+rows.length+' rows';
+  q('.empty').hidden=!!visible;
+ }
+ function focus(r,c){q('[data-r="'+r+'"][data-c="'+c+'"]')?.focus()}
+ function addColumn(){cols.push({label:'Column '+(cols.length+1),width:180,kind:'text'});rows.forEach(r=>r.cells.push(''))}
+ function append(){
+  if(rows.length>=1000){info.textContent='Maximum 1,000 rows';return}
+  search.value='';filter.selectedIndex=0;
+  const row=blank(),di=cols.findIndex(c=>c.kind==='date');
+  if(di>=0)row.cells[di]=date.value;
+  rows.push(row);changed();draw();focus(rows.length-1,0);
+ }
+ function resize(handle,value){
+  const i=+handle.dataset.index,col=handle.dataset.axis==='column';
+  const n=Math.round(Math.min(col?900:480,Math.max(col?72:36,value)));
+  if(col){cols[i].width=n;layout()}else{rows[i].height=n;table.children[i+1].style.height=n+'px'}
+  changed();
+ }
+ function dimension(h){return h.dataset.axis==='column'?cols[h.dataset.index].width:rows[h.dataset.index].height}
+ panel.onpointerdown=e=>{
+  const h=e.target;if(!edit||!h.dataset.axis)return;
+  e.preventDefault();h.setPointerCapture(e.pointerId);
+  const key=h.dataset.axis==='column'?'clientX':'clientY',start=e[key],size=dimension(h);
+  h.onpointermove=ev=>resize(h,size+ev[key]-start);
+  h.onlostpointercapture=()=>{h.onpointermove=null};
+ };
+ panel.onkeydown=e=>{
+  const h=e.target,d=h.dataset;
+  if(!edit||e.isComposing)return;
+  if(d.axis&&e.key.startsWith('Arrow')){e.preventDefault();resize(h,dimension(h)+(/Right|Down/.test(e.key)?10:-10))}
+  if(d.r!==undefined&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();const next=+d.r+1;if(next<rows.length)focus(next,+d.c);else if(rows.length<1000){append();focus(next,+d.c)}}
+ };
+ panel.onpaste=e=>{
+  const d=e.target.dataset,text=e.clipboardData.getData('text/plain');
+  if(!edit||d.r===undefined||!text.includes('\t'))return;
+  e.preventDefault();
+  const data=text.replace(/\r\n?/g,'\n').replace(/\n$/,'').split('\n').map(s=>s.split('\t'));
+  const r=+d.r,c=+d.c;
+  if(data.length+r>1000||data.some(row=>row.length+c>60||row.some(v=>v.length>10000))){info.textContent='Pasted range is too large.';return}
+  if(search.value||filter.selectedIndex||date.value){info.textContent='Clear filters before pasting multiple cells.';return}
+  while(rows.length<r+data.length)rows.push(blank());
+  data.forEach((values,i)=>{while(cols.length<c+values.length)addColumn();values.forEach((v,j)=>rows[r+i].cells[c+j]=v)});
+  changed();draw();focus(r,c);
+ };
  panel.oninput=e=>{
-  if(e.target===search||e.target===filter||e.target===day){refresh(true);return}
-  if(!editable)return;
-  if(e.target.name==='link'){
-   const a=e.target.nextElementSibling,url=safeLink(e.target.value);
+  const t=e.target,d=t.dataset;
+  if(t===search||t===date||t===filter){refresh();return}
+  if(!edit)return;
+  if(d.heading!==undefined)cols[d.heading].label=t.value;
+  if(d.r!==undefined){
+   rows[d.r].cells[d.c]=t.value;
+   const a=t.nextElementSibling,url=safeLink(t.value);
    a.hidden=!url;if(url)a.href=url;else a.removeAttribute('href');
+   if(cols[d.c].kind==='status')t.closest('.sheet-row').dataset.state=t.value;
   }
   changed();
  };
+ const leave=()=>!saving&&(!dirty||confirm('Discard unsaved sheet changes?'));
+ modal.oncancel=e=>{if(!leave())e.preventDefault()};
+ modal.onclose=()=>{modal.oncancel=null;modal.onclose=null};
  panel.onclick=async e=>{
   e.stopPropagation();
-  const button=e.target.closest('button');if(!button||saving)return;
-  const d=button.dataset;
-  if('clearDate' in d){day.value='';refresh(true);return}
-  if('exit' in d){if(leave())modal.close();return}
-
-  if(!editable)return;
-  if('append' in d){
-   if(body.children.length>=1000){info.textContent='Maximum 1000 rows per sheet.';return}
-   search.value='';filter.selectedIndex=0;
-   body.insertAdjacentHTML('beforeend',sheetRow({date:day.value},body.children.length+1,true));
-   refresh(true);body.lastElementChild.querySelector('input').focus();
-  }else if('drop' in d){
-   const row=button.closest('.sheet-row');
-   if(filled(read(row))&&!confirm('Remove this row when you save the sheet?'))return;
-   row.remove();entries().forEach((el,i)=>{el.firstElementChild.textContent=i+1;el.querySelectorAll('[aria-label]').forEach(f=>f.setAttribute('aria-label',f.getAttribute('aria-label').replace(/\d+$/,String(i+1))))});changed();
-  }else if('save' in d){
-   const rows=[];
-   for(const el of entries()){
-    const row=read(el);if(!filled(row))continue;
-    const invalid=!row.task?'task':row.link&&!safeLink(row.link)?'link':'';
-    if(invalid){search.value='';day.value='';filter.selectedIndex=0;refresh(true);el.querySelector('[name='+invalid+']').focus();info.textContent=invalid==='task'?'Enter a task for this row.':'Enter an HTTP or HTTPS link.';return}
-    rows.push(row);
-   }
-   if(!dirty){info.textContent='No changes to save.';return}
+  const b=e.target.closest('button');if(!b||saving)return;
+  const d=b.dataset;
+  if('exit'in d){if(leave())modal.close();return}
+  if('clear'in d){date.value='';refresh();return}
+  if(!edit)return;
+  if('row'in d)return append();
+  if('col'in d){
+   if(cols.length>=60){info.textContent='Maximum 60 columns';return}
+   addColumn();changed();draw();q('[data-heading="'+(cols.length-1)+'"]').select();
+  }
+  if('removeRow'in d&&confirm('Remove this row and its contents when saved?')){rows.splice(+d.removeRow,1);changed();draw()}
+  if('removeCol'in d&&cols.length>1&&confirm('Remove this column and its contents when saved?')){
+   cols.splice(+d.removeCol,1);rows.forEach(row=>row.cells.splice(+d.removeCol,1));changed();draw();
+  }
+  if('save'in d&&dirty){
    saving=true;panel.inert=true;info.textContent='Saving…';
+   const data={teamId:studioId,version:saved.version,grid:{title:heading.value,columns:cols,heights:rows.map(r=>r.height)},rows:rows.map(r=>r.cells)};
    try{
-    const result=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'saveStudioSheet',revision,data:{teamId:studioId,version:saved.version,rows}})});
-    const state=await result.json();
-    if(!result.ok){info.textContent=state.error||'Could not save.';if(result.status===409)await loadShared(true);return}
-    acceptState(state);render();saved.version++;saved.rows=rows;dirty=false;populate();info.textContent='Changes saved';
-   }catch{info.textContent='Save failed. Check your connection and try again.'}
+    const response=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'saveStudioSheet',revision,data})});
+    const state=await response.json();
+    if(!response.ok){info.textContent=state.error||'Save failed';if(response.status===409)await loadShared(true);return}
+    acceptState(state);render();saved=state.db.sheets[studioId];dirty=false;info.textContent='Changes saved';
+   }catch{info.textContent='Save failed. Please retry.'}
    finally{panel.inert=false;saving=false}
   }
  };
+ info.textContent=edit?'Edit headings directly. Drag column or row edges to resize.':'View only';
+ draw();modal.showModal();
 }
 function pageHead(title,sub,btn=true,sheetId=null){return '<header class="pagehead"><div><h1>'+esc(title)+'</h1><p>'+esc(sub)+'</p></div><div class="sheet-actions">'+(sheetId?'<button data-team-sheet="'+sheetId+'">▦ Team Sheet</button>':'')+(btn&&canAssign()&&(!role.startsWith('lead:')||(!teamId||teamMember(groupedTeams(teams()).find(t=>t.id===teamId),Number(role.slice(5))))&&(!personId||personTeams(person(personId)).includes(Number(role.slice(5)))))?'<button class="primary" data-assign>＋ Assign work</button>':'')+'</div></header>'}
 function localDate(timestamp){let d=new Date(timestamp);if(Number.isNaN(d.getTime()))return '';return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}

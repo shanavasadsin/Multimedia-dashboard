@@ -622,3 +622,31 @@ dialog:has(.team-sheet){width:min(1560px,97vw);max-width:97vw;padding:0;overflow
 .sheet-row [data-drop]{border:none;background:transparent;color:#bb4552;font-size:18px}
 .sheet-bottom span{font-size:14px;flex:1}
 @media(max-width:720px){.sheet-top,.sheet-bottom{padding:10px}.sheet-tools{padding:0 10px 10px;gap:6px}.sheet-top h2{font-size:17px}.sheet-row>*:nth-child(2){position:static}.sheet-top>div{flex:1}}
+
+.grid-editor .sheet-top input{flex:1;min-width:0;font-size:clamp(16px,2vw,22px);font-weight:750;letter-spacing:-.03em;background:transparent;color:inherit;border:1px solid transparent;padding:5px 7px}
+.grid-editor .sheet-top input:hover{border-color:var(--line)}
+.grid-editor .sheet-labels span{position:relative;padding:6px 9px 6px 3px;border-color:#ffffff40}
+.grid-editor .sheet-labels span:first-child{position:sticky;left:0}
+.grid-editor .sheet-labels input{width:100%;min-width:0;border:0;background:transparent;color:white;font:inherit;text-align:center;padding:7px 2px}
+.grid-editor .sheet-labels input:focus{background:#ffffff24;outline:1px solid white}
+.grid-editor [data-remove-col],.grid-editor [data-remove-row]{background:none;color:inherit;border:0;padding:0;min-height:0;min-width:0;width:20px;font-size:16px;opacity:.65}
+.grid-editor [data-remove-row]{width:100%;color:#b34d57}
+.grid-editor [data-remove-col]:hover,.grid-editor [data-remove-row]:hover{opacity:1;background:#bb455233}
+.grid-editor [data-axis]{position:absolute;display:block;touch-action:none;user-select:none;z-index:2}
+.grid-editor [data-axis=column]{top:0;right:0;height:100%;width:8px;cursor:col-resize;border-right:2px solid #ffffff55}
+.grid-editor [data-axis=row]{bottom:0;left:0;width:100%;height:8px;cursor:row-resize;border-bottom:2px solid #9884c788}
+.grid-editor [data-axis]:hover,.grid-editor [data-axis]:focus{background:#bcb0fa;outline:none}
+.grid-editor .sheet-index{position:sticky;left:0;padding:0;background:var(--surface)}
+.grid-editor .sheet-row{grid-template-rows:minmax(0,1fr);min-height:36px}
+.grid-editor .sheet-labels{height:46px}
+.grid-editor .sheet-row>*:nth-child(2){position:relative;left:auto;z-index:auto}
+.grid-editor .sheet-cell{min-height:0;padding:1px}
+.grid-editor .sheet-cell textarea,.grid-editor .sheet-cell input{font:inherit;font-size:14px;line-height:1.35;width:100%;height:100%;min-height:0;min-width:0;border:0;padding:7px 8px;border-radius:0;resize:none;color:inherit;background:transparent}
+.grid-editor .sheet-cell :is(input,textarea):focus{outline:2px solid #8872ce;outline-offset:-1px}
+.grid-editor .sheet-cell:focus-within{background:#937cda12}
+.grid-editor [data-state="Completed"] input[list]{background:#d0efe5;color:#125543}
+.grid-editor [data-state="Pending"] input[list]{background:#fae7c8;color:#76501d}
+.grid-editor [data-state="In progress"] input[list]{background:#d7e5ff;color:#204d99}
+.grid-editor [data-state="On hold"] input[list]{background:#f4d9de;color:#84333b}
+.grid-editor .sheet-tools label{font-size:14px;font-weight:600}
+.grid-editor .sheet-tools input[type=date]{width:155px}
