@@ -269,7 +269,7 @@ async function chatGet(req,env,url){let {db,m,dir}=await chatAccess(env,req,url)
   const summaries=await env.DB.inbox();
   for(const item of allowed){
    const last=summaries[item.thread];
-   if(last)item.last={id:last.id,text:last.text,created:last.created,mine:last.sender===dir.mine,incoming:last.total-(last.sent?.[dir.mine]||0)};
+   if(last)item.last={revision:last.revision||0,id:last.id,text:last.text,created:last.created,mine:last.sender===dir.mine,incoming:last.total-(last.sent?.[dir.mine]||0)};
   }
  }
  return json({personal:dir.personal,groups:dir.groups,department:dir.department});
@@ -290,6 +290,15 @@ async function authorizedMessage(env,dir,id,source){
  return row;
 }
 async function chatSend(req,env,url){let origin=req.headers.get('Origin');if(origin&&origin!==url.origin)err(403,'Invalid request origin.');let {m,dir}=await chatAccess(env,req,url);let body,file=null;let content=req.headers.get('content-type')||'';if(content.startsWith('multipart/form-data')){if(Number(req.headers.get('content-length')||0)>MAX+1024*1024)err(413,'File too large.');let form=await req.formData();body={thread:form.get('thread'),text:form.get('text')};file=form.get('file')}else{body=await req.json()}let thread=String(body.thread||'');requireThread(dir,thread);let text=String(body.text||'').trim();if(text.length>4000)err(400,'Message must be under 4,000 characters.');let created=[],attachment=null;
+ if(body.deleteId!==undefined){
+  const row=await authorizedMessage(env,dir,Number(body.deleteId),thread);
+  if(row.sender_key!==dir.mine)err(403,'Only the sender can delete this message.');
+  const deleted=env.DB.deleteChatMessage
+   ?await env.DB.deleteChatMessage(thread,row.id,dir.mine)
+   :(await env.DB.prepare('DELETE FROM chat_messages WHERE id = ? AND thread = ? AND sender_key = ?').bind(row.id,thread,dir.mine).run()).meta.changes;
+  if(!deleted)err(404,'Message not found.');
+  return json({deleted:row.id});
+ }
  if(body.forwardId!==undefined){
   const original=await authorizedMessage(env,dir,Number(body.forwardId),String(body.source||''));
   text=original.body;file=null;
