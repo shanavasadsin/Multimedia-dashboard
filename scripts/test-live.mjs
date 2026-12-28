@@ -131,6 +131,25 @@ let audio=await worker.fetch(req(b,voicePath+'&preview=1'),env);assert.equal(aud
 let audioRange=await worker.fetch(new Request(testOrigin+voicePath+'&preview=1',{headers:{'oai-authenticated-user-id':'id-'+b,'oai-authenticated-user-email':b,Range:'bytes=2-5'}}),env);assert.equal(audioRange.status,206);assert.equal(audioRange.headers.get('Content-Range'),'bytes 2-5/10');assert.equal(await audioRange.text(),'2345');
 assert.equal((await worker.fetch(req(who,voicePath+'&preview=1'),env)).status,403);
 assert.equal((await worker.fetch(req(b,voicePath),env)).headers.get('Content-Type'),'application/octet-stream');
+{
+ const forward=(user,source,forwardId,thread)=>api(user,'/api/chat?department=design','POST',JSON.stringify({source,forwardId,thread}),'application/json');
+ const forwarded=await forward(a,dm,sent.data.message.id,group);
+ assert.equal(forwarded.status,201);
+ assert.equal(forwarded.data.message.text,'Private message');
+ assert.equal(forwarded.data.message.attachment.name,'private.pdf');
+ assert.equal((await forward(who,dm,sent.data.message.id,group)).status,403);
+ assert.equal((await forward(b,dm,sent.data.message.id,group)).status,403);
+ const clip=await chatSend(a,group,'Clip',new File(['movie'],'test.mp4',{type:'video/mp4'}));
+ const path='/api/chat/file?thread='+encodeURIComponent(group)+'&preview=1&id='+clip.data.message.id;
+ env.DB.chatMessage=async(thread,id)=>chatRows.find(r=>r.thread===thread&&r.id===id);
+ const media=await worker.fetch(req(videoEmail,path),env);
+ assert.equal(media.headers.get('Content-Type'),'video/mp4');
+ assert.equal(await media.text(),'movie');
+ assert.equal((await worker.fetch(req(b,path),env)).status,403);
+ assert.equal((await forward(a,group,clip.data.message.id,dm)).status,201);
+ delete env.DB.chatMessage;
+ console.log('PASS: Private forwarding, studio access and video playback');
+}
 let groupVoice=await chatSend(a,group,'',new File(['mp4 audio'],'voice-message.m4a',{type:'audio/mp4'}));assert.equal(groupVoice.status,201);
 assert.equal((await worker.fetch(req(lead,'/api/chat/file?id='+groupVoice.data.message.id+'&preview=1'),env)).headers.get('Content-Type'),'audio/mp4');assert.equal((await worker.fetch(req(b,'/api/chat/file?id='+groupVoice.data.message.id+'&preview=1'),env)).status,403);
 console.log('PASS: Voice upload, private playback, MP4 audio, audio byte ranges, downloads and chat permissions.');
