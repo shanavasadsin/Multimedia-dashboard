@@ -469,6 +469,7 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  const snapshot=(await api(who)).data;
  const old=snapshot.db.sheets[1];
  const data={...old,teamId:1};
+ data.grid.bands=[{name:'Ads Team',start:0,end:1,color:'#ffffff'}];
  data.grid.menus={columns:[[],['Ad']],rows:[{0:['Completed'],1:[]},{}]};
  data.grid.colors=[{'0':'#aa1122'},{}];
  data.grid.rules=[[],[{value:'ad',color:'#ee1100'}]];
@@ -476,6 +477,9 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  assert.equal(res.status,200);
  assert.deepEqual((await api(who)).data.db.sheets[1].grid,data.grid);
  data.version++;
+ data.grid.bands.push({name:'Overlap',start:1,end:1,color:'#aa1122'});
+ assert.equal((await act(lead,'saveStudioSheet',data,res.data.revision)).status,400);
+ data.grid.bands.pop();
  data.grid.menus.rows[0][2]=['Invalid column'];
  assert.equal((await act(lead,'saveStudioSheet',data,res.data.revision)).status,400);
  delete data.grid.menus.rows[0][2];
