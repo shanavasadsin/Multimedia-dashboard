@@ -1,3 +1,4 @@
+import {b2Bucket,full} from '../portable/b2.js';
 import {firebaseEnv} from '../portable/firestore.js';
 import worker from '../dist/server/index.js';
 import {createEnv} from '../portable/storage.js';
@@ -15,7 +16,8 @@ function storageUnavailable(){
 }
 export function makeHandler(config=process.env,envFactory=createEnv){
   const firebase=Boolean(config.FIREBASE_SERVICE_ACCOUNT_B64);
-  const storageEnabled=!firebase && storageKeys.every(key=>Boolean(config[key]?.trim()));
+  const b2=firebase && Boolean(config.B2_BUCKET_ID && config.B2_KEY_ID && config.B2_APPLICATION_KEY);
+  const storageEnabled=b2||!firebase && storageKeys.every(key=>Boolean(config[key]?.trim()));
   return async function handler(incoming){
     try{
       if((!firebase && (!config.CF_D1_API_TOKEN||!config.CF_D1_DATABASE_ID||!config.CF_ACCOUNT_ID))||required.some(k=>!config[k])||config.AUTH_SECRET.length<32)return Response.json({error:'Workspace hosting configuration is incomplete. See README.md.'},{status:503});
@@ -31,6 +33,23 @@ export function makeHandler(config=process.env,envFactory=createEnv){
       const services=firebase?firebaseEnv(config):envFactory(config);
       // Cleanup of old attachment metadata must never contact an unconfigured bucket.
       const env=storageEnabled ? services : {...services,BUCKET:{delete:async()=>{}}};
+      if(b2){
+        env.BUCKET=b2Bucket(config,services.storageDb);
+        if(url.pathname==='/api/state'){
+          const response=await worker.fetch(req,env);
+          if(!response.ok)return response;
+          const state=await response.json();
+          if(state.role==='admin')state.storageUsed=await env.BUCKET.usage().catch(()=>null);
+          return Response.json(state,{headers:{'Cache-Control':'no-store'}});
+        }
+        if(['/style.css','/employee/style.css'].includes(url.pathname)){
+          const css=await worker.fetch(req,env);
+          return new Response(await css.text()+'\n[data-chat-voice],.chat-attach-label,.chat-hint{display:none!important}',{headers:css.headers});
+        }
+        if(url.pathname==='/api/chat' && (req.headers.has('x-hub-upload')||/^multipart/i.test(req.headers.get('content-type')||''))){
+          if(req.headers.has('x-hub-upload')||[...(await req.clone().formData()).values()].some(v=>v?.size))return storageUnavailable();
+        }
+      }
       if(!storageEnabled){
         const path=url.pathname;
         if(['/api/portable/chunk','/api/file','/api/chat/file'].includes(path) ||
@@ -54,7 +73,7 @@ export function makeHandler(config=process.env,envFactory=createEnv){
       if(url.pathname==='/api/portable/chunk')return await uploadRoute(req,env,identity,worker);
       if(req.method==='POST'&&['/api/action','/api/chat'].includes(url.pathname)&&req.headers.get('x-hub-upload')==='chunked')return await restoreMultipart(req,env,identity,worker);
       return await worker.fetch(req,env);
-    }catch(error){console.error('Portable hosting request failed:',error.name);return Response.json({error:'Workspace temporarily unavailable. Please retry.'},{status:500});}
+    }catch(error){if(error.storageFull)return Response.json({error:full},{status:507});console.error('Portable hosting request failed:',error.name);return Response.json({error:'Workspace temporarily unavailable. Please retry.'},{status:500});}
   };
 }
 export default {fetch:makeHandler()};
