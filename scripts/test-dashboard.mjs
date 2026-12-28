@@ -19,7 +19,7 @@ const sidebarSource=extract('function sidebarNavigation(', 'function render(){')
 vm.runInContext(iconsSource+'\nconst esc=s=>s;\n'+sidebarSource,ctx);
 const adminNav=vm.runInContext("sidebarNavigation(false,true,'Elements')",ctx);
 const pageNames=html=>Array.from(html.matchAll(/data-page="([^"]+)"/g),m=>m[1]);
-assert.deepEqual(pageNames(adminNav),['Dashboard','Teams','Chat','Employees','All Works','Work Gallery','Elements','Monthly Targets','Reports','Settings']);
+assert.deepEqual(pageNames(adminNav),['Dashboard','Teams','Chat','Members','All Works','Work Gallery','Elements','Monthly Targets','Reports','Settings']);
 assert.equal((adminNav.match(/class="nav-group"/g)||[]).length,4);
 assert.match(adminNav,/aria-label="Work Gallery and Elements"/);
 assert.match(adminNav,/data-page="Elements" class="active" aria-current="page"/);
@@ -218,7 +218,7 @@ const xrefAt=Number(pdfText.match(/startxref\n(\d+)/)[1]);assert.equal(pdfText.s
 const entries=pdfText.slice(xrefAt).split('\n').slice(3,14);entries.forEach((entry,i)=>assert.equal(pdfText.slice(Number(entry.slice(0,10)),Number(entry.slice(0,10))+String(i+1).length+6),(i+1)+' 0 obj'));
 assert.match(src,/Export Monthly Report/);assert.match(src,/id="reportEmployee"/);assert.match(src,/Preparing PDF/);
 console.log('PASS: Monthly PDF employee scoping, summary and gallery page generation, PDF structure and byte offsets.');
-const employeeDetail=extract("}else if(page==='Employees')", "}else if(page==='All Works'");
+const employeeDetail=extract("}else if(page==='Members')", "}else if(page==='All Works'");
 assert.match(employeeDetail,/table\(pt,\{allowSubmit:true,showDate:true\}\)/);
 assert.match(vm.runInContext('table([{id:42,emp:1,title:"New design",status:"Pending"}],{allowSubmit:true})',ctx),/Submit work/);
 console.log('PASS: Individual employee Assigned works enables direct work submission.');
@@ -271,7 +271,7 @@ assert.equal(vm.runInContext('galleryItems().length',galleryFilterCtx),2);
 galleryFilterCtx.galleryEmployee='1';assert.equal(vm.runInContext('galleryItems().map(t=>t.id).join()',galleryFilterCtx),'1');
 galleryFilterCtx.galleryEmployee='2';assert.equal(vm.runInContext('galleryItems().map(t=>t.id).join()',galleryFilterCtx),'2');
 galleryFilterCtx.galleryEmployee='All';galleryFilterCtx.galleryTeam='2';assert.equal(vm.runInContext('galleryEmployeeChoices().map(p=>p.name).join()',galleryFilterCtx),'Dijil Das');assert.equal(vm.runInContext('galleryItems().map(t=>t.id).join()',galleryFilterCtx),'2');
-assert.match(src,/id="galleryEmployee" aria-label="Filter by employee"/);
+assert.match(src,/id="galleryEmployee" aria-label="Filter by member"/);
 galleryFilterCtx.galleryTeam='All';galleryFilterCtx.galleryDate='2026-12-23';assert.equal(vm.runInContext('galleryItems().map(t=>t.id).join()',galleryFilterCtx),'1');
 galleryFilterCtx.galleryEmployee='2';assert.equal(vm.runInContext('galleryItems().length',galleryFilterCtx),0);
 galleryFilterCtx.galleryDate='';assert.equal(vm.runInContext('galleryItems().map(t=>t.id).join()',galleryFilterCtx),'2');
@@ -289,8 +289,8 @@ vm.runInContext(extract('function workEmployeeChoices(', 'function showModal('),
 assert.equal(vm.runInContext('filtered().length',workFilterCtx),3);
 workFilterCtx.workEmployeeFilter='1';assert.equal(vm.runInContext('filtered().map(t=>t.id).join()',workFilterCtx),'1,3');
 workFilterCtx.statusFilter='Pending';assert.equal(vm.runInContext('filtered().map(t=>t.id).join()',workFilterCtx),'3');
-workFilterCtx.teamFilter='2';assert.equal(vm.runInContext('workEmployeeOptions()',workFilterCtx),'All employees,Dijil Das');assert.equal(workFilterCtx.workEmployeeFilter,'All');assert.equal(vm.runInContext('filtered().map(t=>t.id).join()',workFilterCtx),'2');
-assert.match(src,/id="workEmployeeFilter" aria-label="Filter by employee"/);
+workFilterCtx.teamFilter='2';assert.equal(vm.runInContext('workEmployeeOptions()',workFilterCtx),'All members,Dijil Das');assert.equal(workFilterCtx.workEmployeeFilter,'All');assert.equal(vm.runInContext('filtered().map(t=>t.id).join()',workFilterCtx),'2');
+assert.match(src,/id="workEmployeeFilter" aria-label="Filter by member"/);
 assert.match(src,/table\(g\.works,\{allowSubmit:true,showDate:true\}\)/);
 assert.match(src,/table\(tworks,\{showDate:true\}\)/);
 assert.match(vm.runInContext('table([{id:42,emp:1,title:"New design",status:"Pending",workDate:"2026-12-23"}],{allowSubmit:true,showDate:true})',ctx),/Work date/);
@@ -322,7 +322,7 @@ Object.assign(ctx,{activeDepartment:'all',teams:()=>logicalTeams,people:()=>logi
 vm.runInContext(extract('function teamCard(', 'function personCard('),ctx);
 assert.equal(vm.runInContext('groupedTeams(logicalTeams).length',ctx),3);
 assert.equal(vm.runInContext('groupedTeams(logicalTeams)[0].groupIds.join()',ctx),'1,4');
-assert.match(vm.runInContext('teamCard(groupedTeams(logicalTeams)[0])',ctx),/2 employees/);
+assert.match(vm.runInContext('teamCard(groupedTeams(logicalTeams)[0])',ctx),/2 members/);
 assert.match(vm.runInContext('teamCard(groupedTeams(logicalTeams)[0])',ctx),/1 \/ 2 completed/);
 assert.match(vm.runInContext('teamCard(groupedTeams(logicalTeams)[0])',ctx),/<h3>Learners Studio<\/h3>/);
 assert.equal(vm.runInContext('overviewWorks().length',ctx),2);
@@ -340,7 +340,7 @@ assert.equal(vm.runInContext("scopeDb(shared,'all').people.length",ctx),1);
 assert.equal(vm.runInContext("scopeDb(shared,'design').tasks.map(t=>t.id).join()",ctx),'71');
 assert.equal(vm.runInContext("scopeDb(shared,'video').tasks.map(t=>t.id).join()",ctx),'72');
 assert.equal(vm.runInContext("scopeDb(shared,'video').people[0].id",ctx),7);
-assert.match(vm.runInContext('teamCard(groupedTeams(shared.teams)[0])',ctx),/1 employees/);
+assert.match(vm.runInContext('teamCard(groupedTeams(shared.teams)[0])',ctx),/1 member/);
 assert.match(vm.runInContext('teamCard(groupedTeams(shared.teams)[0])',ctx),/1 \/ 2 completed/);
 ctx.allDb=shared;ctx.isEmployee=()=>true;assert.match(vm.runInContext('departmentSwitch()',ctx),/data-department="all"/);
 console.log('PASS: Dual employee appears once in All, in both individual department views, with work attributed to the correct team.');
@@ -363,3 +363,11 @@ assert.match(vm.runInContext('statusButton(task(1))',leadScope),/data-toggle-wor
 assert.match(vm.runInContext('statusButton(task(2))',leadScope),/View only/);
 assert.equal(vm.runInContext('canAssign({emp:1,teamId:4})',leadScope),false);
 console.log('PASS: Team leads see all teams but have editing controls only for their own team.');
+assert(!/\b(?:employees?|members?)\b/i.test(employeeMenu));
+assert(src.includes('Preview member portal</a><button type="button" data-copy-incharge>Copy incharge link</button><a class="button-link" href="/?incharge='));
+assert(src.includes('Preview incharge portal</a>'));
+assert(src.includes("employeePortal?'My workspace'"));
+assert(src.includes("isEmployee()?'Search my works':'Search work or member'"));
+console.log('PASS: Management member labels, both preview links and personal navigation.');
+
+assert(src.includes("location.origin+'/?portal=incharge'"));

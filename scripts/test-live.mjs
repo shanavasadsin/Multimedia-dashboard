@@ -389,3 +389,5 @@ let futureDone=await act(sainulEmail,'status',{id:futureId,status:'Completed'},n
 assert.equal(autoProgress(futureDone).counts[0].done,1);
 assert.equal(futureDone.data.db.targetMonths.find(t=>t.month==='2027-01').progress.counts[0].done,1);
 console.log('PASS: Regular poster count automatically updates on completion, reopening, multi-file submission and category change; recurring month and management views match.');
+assert.deepEqual((await ask(who,'Total members')).data,(await ask(who,'Total employees')).data);
+assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.text));
