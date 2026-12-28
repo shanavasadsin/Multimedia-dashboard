@@ -127,6 +127,15 @@ function saveTeamSheet(db,m,x){
     !Array.isArray(heights)||heights.length!==x.rows.length||heights.some(h=>!size(h,36,480))||
     x.rows.some(row=>!Array.isArray(row)||row.length!==columns.length||row.some(value=>!valid(value,10000))))err(400,'Invalid worksheet layout or cell length.');
   const sheet={version:version+1,grid:{title,columns:columns.map(({label,width,kind})=>({label,width,kind})),heights},rows:x.rows};
+  const {rules,colors}=x.grid;
+  if(previous?.grid?.rules&&rules===undefined)err(409,'Refresh to use the latest worksheet.');
+  if(rules!==undefined||colors!==undefined){
+   const color=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+   if(!Array.isArray(rules)||rules.length!==columns.length||rules.some(list=>!Array.isArray(list)||list.some(rule=>!valid(rule?.value,200)||!color(rule.color)))||
+      !Array.isArray(colors)||colors.length!==x.rows.length||colors.some(row=>!row||typeof row!=='object'||Array.isArray(row)||Object.entries(row).some(([k,v])=>!/^([0-9]|[1-5][0-9])$/.test(k)||+k>=columns.length||!color(v))))err(400,'Invalid cell color.');
+   sheet.grid.rules=rules.map(list=>list.map(({value,color})=>({value,color})));
+   sheet.grid.colors=colors;
+  }
   if(new TextEncoder().encode(JSON.stringify(sheet)).length>1400000)err(400,'Sheet is too large to save.');
   db.sheets[id]=sheet;
   return;
