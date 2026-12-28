@@ -838,3 +838,36 @@ body:has(.chat-shell) #askWidget{display:none}
 .chat-shell .mine .message-tools{justify-content:flex-end}
 .chat-shell .message-tools button{padding:5px 10px;font-size:12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink)}
 .chat-shell .message-tools [data-delete-message]{color:light-dark(#ae303b,#ff999e)}
+
+.phone-menu,.phone-brand,.phone-tabs{display:none}
+dialog.phone-drawer{position:fixed;inset:0 auto 0 0;margin:0;width:min(82vw,330px);height:100dvh;max-height:none;border:0;border-radius:0;background:var(--surface);padding:18px 14px calc(20px + env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain}
+.phone-drawer::backdrop{background:#0009}
+body:has(.phone-drawer[open]){overflow:hidden}
+.phone-drawer header{display:flex;align-items:center;justify-content:space-between;margin:0 4px 22px}
+.phone-drawer header button{font-size:22px;padding:5px 12px}
+.phone-drawer nav{display:grid;gap:5px;margin:18px 0;padding:16px 0;border-block:1px solid var(--line)}
+.phone-drawer nav button{display:flex;justify-content:flex-start;align-items:center;gap:15px;font-size:15px;padding:14px;background:transparent;color:var(--ink);border:0}
+.phone-drawer nav button.active{background:var(--soft);box-shadow:inset 3px 0 var(--ink)}
+.phone-drawer .live-account{display:flex;flex-wrap:wrap;margin:0}
+.phone-drawer .live-account>div{flex:1 0 100%;text-align:left;margin-bottom:10px}
+.phone-drawer .live-account strong{font-size:15px}
+.phone-drawer .icon,.phone-tabs .icon{display:grid;place-items:center}
+.phone-drawer .icon svg,.phone-tabs .icon svg{width:21px;height:21px}
+@media(max-width:720px){
+ .layout>.sidebar,.main .topbar :is(.crumb,.live-account){display:none}
+ .main .topbar{position:sticky;top:0;z-index:9;display:flex;align-items:center;flex-wrap:nowrap;padding:7px 12px;background:var(--surface)!important;gap:8px}
+ .topbar .phone-menu,.topbar .theme-toggle{display:grid;place-items:center;width:42px;height:42px;padding:0;border:0;background:transparent;color:var(--ink);font-size:22px}
+ .topbar .theme-toggle{font-size:0;gap:0}
+ .topbar .phone-brand{display:block;flex:1;font-size:15px;letter-spacing:-.55px}
+ .main .content{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
+ .phone-tabs{position:fixed;inset:auto 0 0;z-index:10;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:5px 4px calc(5px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -5px 24px #0000000a}
+ .phone-tabs button{display:flex;position:relative;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:0;min-width:0;height:56px;background:transparent;border:0;border-radius:16px;color:var(--muted);font-size:clamp(9px,2.75vw,12px);font-weight:500;white-space:nowrap}
+ .phone-tabs button.active{color:var(--ink);background:color-mix(in srgb,var(--ink) 10%,var(--surface));font-weight:750}
+ .phone-tabs .unread-count{position:absolute;right:4px;top:1px}
+ #askWidget{bottom:calc(78px + env(safe-area-inset-bottom))}
+ #askWidget .ask-launch{font-size:0;gap:0;width:46px;height:46px;justify-content:center;padding:0}
+ #askWidget .ask-panel{max-height:calc(100dvh - 100px - env(safe-area-inset-bottom))}
+ #toast{bottom:calc(136px + env(safe-area-inset-bottom))}
+ .content .chat-shell.panel{height:calc(100dvh - 150px - env(safe-area-inset-bottom))}
+ html{scroll-padding:65px 0 85px}
+}
