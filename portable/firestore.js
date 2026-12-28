@@ -43,6 +43,30 @@ export function workspaceStore(db) {
   const inbox=root.collection('counters').doc('inbox');
   return {async chatMessage(thread,id){
     return (await messages(thread).doc(String(id)).get()).data();
+  },async chatAction(thread,id,actor,action,value){
+    const ref=messages(thread).doc(String(id));
+    return db.runTransaction(async tx=>{
+      const row=(await tx.get(ref)).data();
+      if(!row||row.thread!==thread)return null;
+      if(action==='star'){
+        const stars=new Set(row.stars||[]);
+        if(value)stars.add(actor);else stars.delete(actor);
+        row.stars=[...stars];tx.update(ref,{stars:row.stars});
+      }else{
+        const last=(await tx.get(inbox)).data()?.[thread];
+        const update={revision:(last?.revision||0)+1};
+        if(action==='pin'){
+          if(value)update.pin={id,text:(row.body||JSON.parse(row.file||'null')?.name||'Attachment').slice(0,120)};
+          else if(last?.pin?.id===id)update.pin=null;
+        }else{
+          const reactions={...row.reactions};
+          if(value)reactions[actor]=value;else delete reactions[actor];
+          row.reactions=reactions;tx.update(ref,{reactions});
+        }
+        tx.set(inbox,{[thread]:update},{merge:true});
+      }
+      return row;
+    });
   },async deleteChatMessage(thread,id,sender){
     const ref=messages(thread).doc(String(id));
     return db.runTransaction(async tx=>{
@@ -50,7 +74,7 @@ export function workspaceStore(db) {
       if(!row||row.thread!==thread||row.sender_key!==sender)return false;
       const last=(await tx.get(inbox)).data()?.[thread];
       tx.delete(ref);
-      if(last)tx.set(inbox,{[thread]:{revision:(last.revision||0)+1,...(last.id===id?{text:'Message deleted'}:{})}},{merge:true});
+      if(last)tx.set(inbox,{[thread]:{revision:(last.revision||0)+1,...(last.pin?.id===id?{pin:null}:{}),...(last.id===id?{text:'Message deleted'}:{})}},{merge:true});
       return true;
     });
   },async inbox(){return (await inbox.get()).data()||{}},async since(thread,id){
@@ -66,7 +90,7 @@ export function workspaceStore(db) {
         if(sql.startsWith('INSERT OR IGNORE INTO workspace_state'))return write(args[0]);
         if(sql.startsWith('UPDATE workspace_state'))return write(args[0],args[1]);
         if(!sql.startsWith('INSERT INTO chat_messages'))throw Error('Unknown write');
-        const [thread,sender_key,sender_name,body,file,created]=args;
+        const [thread,sender_key,sender_name,body,file,created,reply=null]=args;
         const seq=root.collection('counters').doc('messages');
         return db.runTransaction(async tx=>{
           const id=((await tx.get(seq)).get('last')||0)+1;
@@ -74,7 +98,7 @@ export function workspaceStore(db) {
           const sent={...prior?.sent,[sender_key]:(prior?.sent?.[sender_key]||0)+1};
           tx.set(inbox,{[thread]:{id,created,sender:sender_key,text:body?.slice(0,100)||'Attachment',total:(prior?.total||0)+1,sent}},{merge:true});
           tx.set(seq,{last:id});
-          tx.create(messages(thread).doc(String(id)),{id,thread,sender_key,sender_name,body,file,created});
+          tx.create(messages(thread).doc(String(id)),{id,thread,sender_key,sender_name,body,file,created,reply});
           return {meta:{last_row_id:id,changes:1}};
         });
       },async all(){
