@@ -872,24 +872,38 @@ function setupPlayer(box){
  const audio=box.querySelector('audio'),play=box.querySelector('button'),range=box.querySelector('input'),clock=box.querySelector('small'),canvas=box.querySelector('canvas'),ctx=canvas.getContext('2d');
  let info=waveCache.get(audio.src);
  const duration=()=>info?.duration||(Number.isFinite(audio.duration)?audio.duration:0);
+ let frame=0,lastTime='',bars;
+ range.max='10000';
  function update(){
-  const pos=duration()?audio.currentTime/duration():0;
-  range.value=Math.round(pos*1000);
-  clock.textContent=duration()?voiceTime(1000*(audio.currentTime||duration())):'–:––';
+  const len=duration(),pos=len?Math.min(1,Math.max(0,audio.currentTime/len)):0;
+  range.value=Math.round(pos*10000);
+  const label=len?voiceTime(1000*(audio.paused&&!audio.currentTime?Math.ceil(len):audio.currentTime)):'–:––';
+  if(label!==lastTime){clock.textContent=label;lastTime=label}
+  if(!bars){
+   bars=new Path2D();
+   for(let i=0;i<45;i++){const h=info?.bars[i]||5;bars.rect(i*8,25-h/2,5,h)}
+  }
   ctx.clearRect(0,0,360,50);
-  for(let i=0;i<45;i++){const h=info?.bars[i]||5;ctx.fillStyle=i/45<pos?'#58bcea':'#71a69d';ctx.fillRect(i*8,25-h/2,5,h)}
+  ctx.fillStyle='#71a69d';ctx.fill(bars);
+  ctx.save();ctx.beginPath();ctx.rect(0,0,360*pos,50);ctx.clip();
+  ctx.fillStyle='#58bcea';ctx.fill(bars);ctx.restore();
+ }
+ function animate(){
+  if(!box.isConnected){audio.pause();return}
+  update();
+  if(!audio.paused&&!audio.ended)frame=requestAnimationFrame(animate);
  }
  update();
- audio.ontimeupdate=audio.ondurationchange=update;
- audio.onplay=()=>{play.textContent='Ⅱ';play.setAttribute('aria-label','Pause voice message')};
- audio.onpause=()=>{play.textContent='▶';play.setAttribute('aria-label','Play voice message')};
- audio.onended=()=>{audio.currentTime=0;update()};
+ audio.onseeked=audio.ondurationchange=update;
+ audio.onplay=()=>{play.textContent='Ⅱ';play.setAttribute('aria-label','Pause voice message');cancelAnimationFrame(frame);animate()};
+ audio.onpause=()=>{cancelAnimationFrame(frame);update();play.textContent='▶';play.setAttribute('aria-label','Play voice message')};
+ audio.onended=()=>{cancelAnimationFrame(frame);audio.currentTime=0;update()};
  play.onclick=async()=>{
   if(!audio.paused)return audio.pause();
   document.querySelectorAll('#chatMessages audio,#chatMessages video').forEach(a=>{if(a!==audio)a.pause()});
   try{await audio.play()}catch{notify('Could not play voice message. Use Download in the message menu.')}
  };
- range.oninput=()=>{if(duration())audio.currentTime=duration()*Number(range.value)/1000};
+ range.oninput=()=>{if(duration()){audio.currentTime=duration()*Number(range.value)/10000;update()}};
  if(info)return;
  const observer=new IntersectionObserver(async entries=>{
   if(!entries.some(e=>e.isIntersecting))return;
@@ -903,7 +917,7 @@ function setupPlayer(box){
    const max=Math.max(.001,...bars);
    info={duration:decoded.duration,bars:bars.map(n=>5+40*n/max)};
    if(waveCache.size>=100)waveCache.delete(waveCache.keys().next().value);
-   waveCache.set(audio.src,info);update();
+   waveCache.set(audio.src,info);bars=null;update();
   }catch{audio.preload='metadata'}
  });
  observer.observe(box);
