@@ -246,6 +246,9 @@ async function fileResponse(req,env,u,url){let {db}=await load(env),m=membership
 const CHAT_LIMIT=60;
 async function participantKey(email){let bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(lower(email)));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')}
 function chatDepartment(db,m,requested){return (manager(m)||employee(m)&&personTeams(pBy(db,m.emp)).length>1)?(requested==='all'?'all':requested==='video'?'video':'design'):(tBy(db,m.team)?.department||'design')}
+function customGroup(id,name,count){
+ return {thread:'group:custom:'+id,name,kind:'group',subtitle:'Private group · '+count+' people'};
+}
 async function chatDirectory(db,m,env,requested){
  let dept=chatDepartment(db,m,requested),deptTeams=db.teams.filter(t=>dept==='all'||(t.department||'design')===dept),ids=new Set(deptTeams.map(t=>t.id)),mine=await participantKey(m.email);
  let contacts=[];
@@ -257,6 +260,9 @@ async function chatDirectory(db,m,env,requested){
  const memberIds=employee(m)?personTeams(pBy(db,m.emp)):m.studioIds||[];
  const groups=db.teams.filter(t=>t.id===studioKey(db,t)&&(admin(m)||memberIds.some(id=>tBy(db,id)?.name===t.name)))
   .map(t=>({thread:'group:studio:'+t.id,name:t.name,subtitle:'Studio group',kind:'group'}));
+ if(env.DB.groupsFor)for(const g of await env.DB.groupsFor(mine)){
+  if(g.members.includes(mine))groups.push(customGroup(g.id,g.name,g.members.length));
+ }
  return {mine,department:dept,personal,groups}
 }
 async function chatAccess(env,req,url){let u=identity(req);if(!u)err(401,'Sign in to access chat.');let {db}=await load(env),m=membership(db,u,env),dir=await chatDirectory(db,m,env,url.searchParams.get('department'));return {db,m,dir}}
@@ -289,7 +295,21 @@ async function authorizedMessage(env,dir,id,source){
  requireThread(dir,row.thread);
  return row;
 }
-async function chatSend(req,env,url){let origin=req.headers.get('Origin');if(origin&&origin!==url.origin)err(403,'Invalid request origin.');let {m,dir}=await chatAccess(env,req,url);let body,file=null;let content=req.headers.get('content-type')||'';if(content.startsWith('multipart/form-data')){if(Number(req.headers.get('content-length')||0)>MAX+1024*1024)err(413,'File too large.');let form=await req.formData();body={thread:form.get('thread'),text:form.get('text'),replyId:form.get('replyId')};file=form.get('file')}else{body=await req.json()}let thread=String(body.thread||'');requireThread(dir,thread);let text=String(body.text||'').trim();if(text.length>4000)err(400,'Message must be under 4,000 characters.');let created=[],attachment=null;
+async function chatSend(req,env,url){let origin=req.headers.get('Origin');if(origin&&origin!==url.origin)err(403,'Invalid request origin.');let {m,dir}=await chatAccess(env,req,url);let body,file=null;let content=req.headers.get('content-type')||'';if(content.startsWith('multipart/form-data')){if(Number(req.headers.get('content-length')||0)>MAX+1024*1024)err(413,'File too large.');let form=await req.formData();body={thread:form.get('thread'),text:form.get('text'),replyId:form.get('replyId')};file=form.get('file')}else{body=await req.json()}
+ if(body.action==='createGroup'){
+  const name=typeof body.name==='string'?body.name.trim():'';
+  if(!name||name.length>80||!Array.isArray(body.contacts)||!body.contacts.length||body.contacts.length>dir.personal.length)err(400,'Enter a group name and select people.');
+  const members=new Set([dir.mine]);
+  for(const thread of body.contacts){
+   if(!dir.personal.some(c=>c.thread===thread))err(403,'Choose people from your chat list.');
+   const peer=thread.split(':').slice(1).find(k=>k!==dir.mine);
+   if(peer)members.add(peer);
+  }
+  if(members.size<2)err(400,'Select at least one other person.');
+  const id=await env.DB.createGroup(name,[...members]);
+  return json({group:customGroup(id,name,members.size)},201);
+ }
+ let thread=String(body.thread||'');requireThread(dir,thread);let text=String(body.text||'').trim();if(text.length>4000)err(400,'Message must be under 4,000 characters.');let created=[],attachment=null;
  if(body.action!==undefined){
   const {action,value}=body,id=Number(body.id);
   if(!env.DB.chatAction||!Number.isSafeInteger(id)||id<1||!['star','pin','react'].includes(action))err(400,'Invalid action.');
