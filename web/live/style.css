@@ -860,7 +860,7 @@ body:has(.phone-drawer[open]){overflow:hidden}
  .topbar .theme-toggle{font-size:0;gap:0}
  .topbar .phone-brand{display:block;flex:1;font-size:15px;letter-spacing:-.55px}
  .main .content{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
- .phone-tabs{position:fixed;inset:auto 0 0;z-index:10;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:5px 4px calc(5px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -5px 24px #0000000a}
+ .phone-tabs{position:fixed;inset:auto 0 0;z-index:10;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:3px 5px max(34px,env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line);box-shadow:none}
  .phone-tabs button{display:flex;position:relative;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:0;min-width:0;height:56px;background:transparent;border:0;border-radius:16px;color:var(--muted);font-size:clamp(9px,2.75vw,12px);font-weight:500;white-space:nowrap}
  .phone-tabs button.active{color:var(--ink);background:color-mix(in srgb,var(--ink) 10%,var(--surface));font-weight:750}
  .phone-tabs .unread-count{position:absolute;right:4px;top:1px}
@@ -989,12 +989,17 @@ dialog:has(#newChatGroup){width:min(440px,95vw)}
  .topbar .phone-action{display:grid;place-items:center;position:relative;width:42px;height:42px;padding:0;border:0;background:transparent;color:var(--ink)}
  .phone-action svg{width:21px;height:21px}
  .phone-action span{position:absolute;right:0;top:0;background:#ff7171;color:#181419;font-size:11px;line-height:17px;min-width:17px;border-radius:15px;padding:0 3px}
- .phone-tabs{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
- .phone-tabs button.active{border-radius:22px;box-shadow:inset 0 0 0 1px var(--line)}
- .main .content{padding-bottom:calc(145px + env(safe-area-inset-bottom))}
- #askWidget{bottom:calc(91px + env(safe-area-inset-bottom))}
- #askWidget .ask-panel{max-height:calc(100dvh - 113px - env(safe-area-inset-bottom))}
- #toast{bottom:calc(149px + env(safe-area-inset-bottom))}
- .content .chat-shell.panel{height:calc(100dvh - 163px - env(safe-area-inset-bottom))}
+ .phone-tabs{gap:clamp(1px,1vw,5px)}
+ .phone-tabs button{height:49px;border-radius:17px;font-size:clamp(9px,2.85vw,12px);letter-spacing:-.2px;gap:4px}
+ .phone-tabs .icon svg{width:17px;height:17px}
+ [data-theme="dark"] .phone-tabs{background:#111;border-color:#262626}
+ [data-theme="dark"] .phone-tabs button{color:#aaa9ae}
+ [data-theme="dark"] .phone-tabs button.active{color:#fff;background:linear-gradient(#333335,#202022);box-shadow:inset 0 0 0 1px #3c3c40}
+ .phone-tabs button.active{border-radius:17px;box-shadow:inset 0 0 0 1px var(--line)}
+ .main .content{padding-bottom:calc(127px + max(34px,env(safe-area-inset-bottom)))}
+ #askWidget{bottom:calc(64px + max(34px,env(safe-area-inset-bottom)))}
+ #askWidget .ask-panel{max-height:calc(100dvh - 86px - max(34px,env(safe-area-inset-bottom)))}
+ #toast{bottom:calc(131px + max(34px,env(safe-area-inset-bottom)))}
+ .content .chat-shell.panel{height:calc(100dvh - 136px - max(34px,env(safe-area-inset-bottom)))}
 }
 @media(max-width:720px){body:has(.chat-shell) #askWidget:has(.ask-panel){display:block}}
