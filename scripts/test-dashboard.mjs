@@ -8,6 +8,7 @@ vm.runInContext(extract('const deptOf=', 'function setPreview('),ctx);
 vm.runInContext(extract('const states=', '\nconst icons=')+extract('const stat=', '\nconst cls=')+extract('function stats(', 'function alertPanel('),ctx);
 assert.equal(vm.runInContext('dashboardAlerts(ts).special.map(t=>t.id).join()',ctx),'1');
 assert.equal(vm.runInContext('dashboardAlerts(ts).priority.map(t=>t.id).join()',ctx),'2');
+assert.equal(vm.runInContext("dashboardAlerts([{special:true,status:'Completed'},{special:false,status:'Pending'}]).special.length",ctx),0);
 const html=vm.runInContext('stats(ts)',ctx);
 assert.equal((html.match(/class="card stat"/g)||[]).length,3);
 assert.match(html,/Total works<\/span><b>4/);assert.match(html,/Pending<\/span><b>3/);assert.match(html,/Completed<\/span><b>1/);
@@ -103,7 +104,7 @@ assert(!src.includes("alertPanel('Priority Works'"));assert(src.includes("'Speci
 
 assert(src.includes('.slice(0,5),{allowSubmit:!isEmployee(),showDate:true})'));assert(src.includes('data-gallery-upload'));console.log('PASS: Employee My Works offers submission; dashboard and gallery remain unchanged.');
 
-assert(src.includes("(isEmployee()?'':'<div class=\"alerts\">'+alertPanel("));console.log('PASS: Special Day panel is hidden for employees and their previews, retained for management.');
+assert(src.includes("(isEmployee()||!alerts.special.length?'':'<div class=\"alerts\">'+alertPanel("));console.log('PASS: Special Day panel is hidden for employees and their previews, retained for management.');
 
 assert(src.includes('<header class="employee-hero"><h1>'));assert(!src.includes('<header class="employee-hero"><span class="avatar">'));console.log('PASS: Employee dashboard header displays name only.');
 
