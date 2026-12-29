@@ -980,3 +980,4 @@ dialog:has(#newChatGroup){width:min(440px,95vw)}
 #newChatGroup input:not([type=checkbox]){font-size:16px}
 #newChatGroup [type=search]{border-radius:24px}
 #newChatGroup [role=status]:empty{display:none}
+.sidebar-bottom .button-link,.phone-drawer .live-account .button-link{display:flex;align-items:center;justify-content:center;gap:9px;min-height:42px}.sidebar-bottom .button-link{width:100%}
