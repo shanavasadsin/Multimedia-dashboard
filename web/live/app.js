@@ -90,7 +90,28 @@ function teamMatches(filter,actualTeamId){if(filter==='All')return true;if(activ
 function scopeDb(source,dept){let teams=source.teams.filter(t=>dept==='all'||deptOf(t)===dept),ids=new Set(teams.map(t=>t.id)),people=source.people.filter(p=>personTeams(p).some(id=>ids.has(id))),pids=new Set(people.map(p=>p.id));return {teams,people,tasks:source.tasks.filter(w=>pids.has(w.emp)&&ids.has(workTeam(w,source)))}}
 function setPreview(id){let p=previewData?.people.find(x=>x.id===Number(id));if(!p){db={teams:[],people:[],tasks:[]};role='emp:0';sessionName='Portal preview';return}let same=previewId===p.id&&role==='emp:'+p.id;previewId=p.id;role='emp:'+p.id;sessionName=p.name+' (preview)';let myTeams=previewData.teams.filter(t=>personTeams(p).includes(t.id));activeDepartment=myTeams.length>1?(same?activeDepartment:'all'):deptOf(myTeams[0]);db=scopeDb({teams:myTeams,people:[p],tasks:previewData.tasks.filter(t=>t.emp===p.id)},activeDepartment)}
 const dualView=()=>isEmployee()&&(previewMode?previewData?.teams.filter(t=>personTeams(previewData.people.find(p=>p.id===previewId)).includes(t.id)).length>1:allDb.teams.length>1);
-function switchDepartment(dept){if(!(isAdmin()&&!previewMode||role.startsWith('lead:')||dualView())||!['design','video','all'].includes(dept))return;activeDepartment=dept;if(previewMode&&isEmployee()){let p=previewData.people.find(p=>p.id===previewId);db=scopeDb({teams:previewData.teams.filter(t=>personTeams(p).includes(t.id)),people:[p],tasks:previewData.tasks.filter(t=>t.emp===p.id)},dept)}else{try{if(!previewMode)localStorage.setItem('design-hub-department',dept)}catch{}db=scopeDb(allDb,dept)}goto('Dashboard')}
+function switchDepartment(dept){if(!(isAdmin()&&!previewMode||role.startsWith('lead:')||dualView())||!['design','video','all'].includes(dept)||dept===activeDepartment)return;
+ const previous=db.teams,scroll=$('.sidebar')?.scrollTop||0;
+ if(page==='Chat'){
+  if(chatVoice||chatSending||$('#chatForm [name=attachment]')?.files.length){notify('Finish your message before switching.');return}
+  saveChatDraft();
+ }
+ activeDepartment=dept;if(previewMode&&isEmployee()){let p=previewData.people.find(p=>p.id===previewId);db=scopeDb({teams:previewData.teams.filter(t=>personTeams(p).includes(t.id)),people:[p],tasks:previewData.tasks.filter(t=>t.emp===p.id)},dept)}else{try{if(!previewMode)localStorage.setItem('design-hub-department',dept)}catch{}db=scopeDb(allDb,dept)}
+ const studios=groupedTeams(teams());
+ function matchStudio(id){
+  const old=previous.find(t=>String(t.id)===String(id));
+  return old?studios.find(t=>t.name.trim().toLowerCase()===old.name.trim().toLowerCase())?.id:null;
+ }
+ teamId=matchStudio(teamId)??null;
+ teamFilter=String(matchStudio(teamFilter)??'All');
+ galleryTeam=String(matchStudio(galleryTeam)??'All');
+ if(!person(personId))personId=null;
+ if(!person(workEmployeeFilter))workEmployeeFilter='All';
+ if(!person(galleryEmployee))galleryEmployee='All';
+ if(!person(reportEmployeeId))reportEmployeeId='All';
+ render();
+ const sidebar=$('.sidebar');if(sidebar)sidebar.scrollTop=scroll;
+}
 function departmentSwitch(){return isAdmin()&&!previewMode||role.startsWith('lead:')||dualView()?'<div class="department-switch" role="group" aria-label="Select workspace"><button data-department="design" aria-pressed="'+(activeDepartment==='design')+'" class="'+(activeDepartment==='design'?'selected':'')+'">'+icons.Poster+'<span>Poster</span></button><button data-department="video" aria-pressed="'+(activeDepartment==='video')+'" class="'+(activeDepartment==='video'?'selected':'')+'">'+icons.Video+'<span>Video</span></button><button data-department="all" aria-pressed="'+(activeDepartment==='all')+'" class="'+(activeDepartment==='all'?'selected':'')+'">'+icons.Teams+'<span>All</span></button></div>':'<div class="department-label">'+deptName(activeDepartment)+' team</div>'}
 var headEmails=[];
 function acceptState(s){headEmails=s.heads||[];revision=s.revision;accountRole=s.role;sessionEmail=s.email;ready=true;allDb=s.db;
