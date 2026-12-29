@@ -188,11 +188,11 @@ Object.assign(ctx,{previewMode:true,previewId:1,ready:true,sessionEmail:'owner@e
  document:{createElement:()=>({id:'',innerHTML:'',remove(){widget=null}}),body:{appendChild(el){widget=el}}},
  fetch:async url=>{requests.push(url);return {ok:true,json:async()=>({text:'My tasks',items:[]})}}});
 vm.runInContext(extract('let askOpen=', 'function sidebarNavigation('),ctx);
-vm.runInContext('syncAskWidget()',ctx);assert.match(widget.innerHTML,/Ask Multimedia/);
+vm.runInContext('syncAskWidget()',ctx);assert.match(widget.innerHTML,/Ask Media Hub/);
 await vm.runInContext("sendAsk('My pending works')",ctx);assert.match(requests[0],/previewEmployee=1/);
 ctx.previewId=2;vm.runInContext('syncAskWidget()',ctx);
 assert.equal(vm.runInContext('askMessages.length',ctx),0);
-assert.match(widget.innerHTML,/Ask Multimedia/);
+assert.match(widget.innerHTML,/Ask Media Hub/);
 ctx.previewMode=false;ctx.accountRole='emp:2';vm.runInContext('syncAskWidget()',ctx);
 await vm.runInContext("sendAsk('Elements')",ctx);assert(!requests[1].includes('previewEmployee'));
 console.log('PASS: Ask button visible for employee preview and employee portal; conversation reset on employee change.');
@@ -234,7 +234,7 @@ const renderedPages=[];
 pdfCtx.document={createElement:()=>{const labels=[];renderedPages.push(labels);return {getContext:()=>({fillRect(){},fillText(s){labels.push(s)},measureText:s=>({width:s.length*14})}),toBlob:cb=>cb(new Blob([new Uint8Array([255,216,255,217])],{type:'image/jpeg'}))}}};
 await vm.runInContext("makeMonthlyReport(monthlyReportGroups(),'2026-12')",pdfCtx);
 assert.equal(renderedPages.length,2);assert(renderedPages[0].includes('Employee One'));assert(renderedPages[0].includes('Total works')&&renderedPages[0].includes('Pending')&&renderedPages[0].includes('Completed')&&renderedPages[0].includes('Extra work'));assert(renderedPages[1].includes('Work gallery'));
-assert(!renderedPages[1].some(s=>['MULTIMEDIA HUB','MONTHLY WORK REPORT','Employee One','December 2026'].some(h=>s.includes(h))));
+assert(!renderedPages[1].some(s=>['MEDIA HUB','MONTHLY WORK REPORT','Employee One','December 2026'].some(h=>s.includes(h))));
 assert(renderedPages[0].some(s=>s.includes('Pending design')));assert(renderedPages[1].some(s=>s.includes('Pending design')));
 console.log('PASS: Monthly PDF lists all work statuses and renders the employee report header only on the first page.');
 ctx.task=()=>({id:1,title:'Carousel set',submission:{files:[{fileId:'submission/a',name:'one.png',type:'image/png'},{fileId:'submission/b',name:'two.png',type:'image/png'}]}});

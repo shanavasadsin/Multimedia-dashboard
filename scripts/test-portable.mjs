@@ -29,7 +29,7 @@ const handler=makeHandler(config,()=>env);
 const signedHeaders={cookie:'hub_session='+cookie,origin:config.APP_ORIGIN};
 let r=await handler(new Request(config.APP_ORIGIN+'/api/router?__route=/api/state',{headers:forged.headers}));assert.equal(r.status,401);
 r=await handler(new Request(config.APP_ORIGIN+'/api/router?__route=/api/state',{headers:signedHeaders}));assert.equal(r.status,200);const state=await r.json();assert.equal(state.role,'admin');
-r=await handler(new Request(config.APP_ORIGIN+'/api/router?__route=/',{headers:signedHeaders}));assert.match(await r.text(),/Multimedia Hub/);
+r=await handler(new Request(config.APP_ORIGIN+'/api/router?__route=/',{headers:signedHeaders}));assert.match(await r.text(),/Media Hub/);
 r=await handler(new Request(config.APP_ORIGIN+'/signin-with-google?return_to=/employee/'));assert.equal(r.status,302);assert.equal(new URL(r.headers.get('location')).hostname,'accounts.google.com');assert.ok(r.headers.get('set-cookie').includes('HttpOnly'));
 const id=Date.now()+'-'+crypto.randomUUID(),size=3*1024*1024,data=new Uint8Array(size).fill(42);
 for(let part=0;part<2;part++){
