@@ -729,11 +729,11 @@ dialog:has(.team-sheet){width:min(1560px,97vw);max-width:97vw;padding:0;overflow
 [data-theme="dark"] :is(.textbutton,.alert-row button){background:transparent}
 [data-theme="dark"] :is(.team-card,.team-card:nth-child(3n+2),.team-card:nth-child(3n+3)){background:var(--surface);color:var(--ink)}
 [data-theme="dark"] .team-card .team-icon,[data-theme="dark"] .avatar{background:var(--mint-light);color:var(--accent)}
-[data-theme="dark"] .stats button.card.stat{--strip:var(--sky);background:var(--surface);color:var(--ink);border:0;padding:0;overflow:hidden;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start}
+[data-theme="dark"] .stats button.card.stat{--strip:var(--sky);background:var(--strip);color:#17151c;border:0;padding:0;overflow:hidden;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start}
 [data-theme="dark"] .stats button.card.stat:nth-child(2){--strip:var(--orange)}
 [data-theme="dark"] .stats button.card.stat:nth-child(3){--strip:var(--mint)}
 [data-theme="dark"] .stats button.card.stat .stat-name{color:#17151c;background:var(--strip);padding:10px 16px;text-align:left}
-[data-theme="dark"] .stats button.card.stat b{color:var(--ink);text-align:left;margin:12px 16px}
+[data-theme="dark"] .stats button.card.stat b{color:inherit;text-align:left;margin:12px 16px}
 [data-theme="dark"] .stats button.card.stat .dot{display:none}
 [data-theme="dark"] .stats button.card.stat:hover{outline:1px solid var(--strip);filter:brightness(1.06)}
 @media(max-width:720px){[data-theme="dark"] .stats button.card.stat .stat-name{padding:9px 6px;white-space:normal}[data-theme="dark"] .stats button.card.stat b{margin:10px}}
