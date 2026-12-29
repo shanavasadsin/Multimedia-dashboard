@@ -760,7 +760,36 @@ function forwardDialog(id){
  };
 }
 function chatHeader(){return '<h1 class="inbox-title">Chats</h1>'}
-function renderChat(){if(previewMode)return chatHeader()+'<div class="panel empty"><h3>Chat is not available in preview</h3><p>Sign in with your own account to send messages, or open the management portal to chat as yourself.</p><a class="button-link" href="/">Back to management</a></div>';return chatHeader()+'<section class="chat-shell panel"><aside class="chat-sidebar"><input type="search" id="chatSearch" placeholder="Search chats" aria-label="Search chats"><div id="chatList" class="chat-list"><p class="note">Loading conversations…</p></div></aside><div class="chat-main" id="chatMain"><div class="chat-no-thread"><span class="empty-art" aria-hidden="true">▤</span><h3>Select a conversation</h3><p class="sub">Start a private message or open a group.</p></div></div></section>'}
+function newChatGroup(){
+ if(!chatDirectory||previewMode)return;
+ const peers=chatDirectory.personal.slice(),scope=chatScope;
+ showModal(modalHead('New group')+'<form id="newChatGroup"><label class="field">Group name<input name="groupName" required maxlength="80" placeholder="Enter a group name" autofocus></label><input type="search" aria-label="Search people" placeholder="Search people"><div class="forward-list">'+peers.map((c,i)=>'<label class="forward-row"><input type="checkbox" value="'+i+'"><span class="avatar">'+esc(initials(c.name))+'</span><span>'+esc(c.name)+'<small>'+esc(c.subtitle)+'</small></span></label>').join('')+'<p hidden>No matching people</p></div><small>You are included automatically.</small><div role="status"></div><button class="primary" type="submit" disabled>Create group</button></form>');
+ const form=$('#newChatGroup'),search=form.querySelector('[type=search]'),submit=form.querySelector('[type=submit]'),status=form.querySelector('[role=status]'),checks=[...form.querySelectorAll('[type=checkbox]')];
+ let saving=false;
+ const selected=()=>checks.filter(c=>c.checked).map(c=>peers[Number(c.value)].thread);
+ form.oninput=()=>{
+  for(const c of checks)c.parentElement.hidden=!c.parentElement.textContent.toLowerCase().includes(search.value.trim().toLowerCase());
+  form.querySelector('.forward-list p').hidden=checks.some(c=>!c.parentElement.hidden);
+  const n=selected().length;
+  submit.disabled=saving||!n||!form.elements.groupName.value.trim();
+  submit.textContent=saving?'Creating…':'Create group'+(n?' ('+(n+1)+')':'');
+ };
+ form.oninput();
+ form.onsubmit=async e=>{
+  e.preventDefault();e.stopPropagation();if(submit.disabled||scope!==chatScope)return;
+  saving=true;form.oninput();
+  try{
+   const r=await fetch(chatEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'createGroup',name:form.elements.groupName.value,contacts:selected()})});
+   const v=await r.json();if(!r.ok)throw Error(v.error||'Could not create group.');
+   if(!form.isConnected||page!=='Chat'||scope!==chatScope)return;
+   modal.close();
+   if(!chatDirectory.groups.some(c=>c.thread===v.group.thread))chatDirectory.groups.unshift(v.group);
+   $('#chatSearch').value='';chatListDraw();notify('Group created');
+   if(!chatVoice&&!chatSending&&!$('#chatForm [name=attachment]')?.files.length)await selectChatThread(v.group.thread);
+  }catch(error){status.textContent=error.message;saving=false;form.oninput()}
+ };
+}
+function renderChat(){if(previewMode)return chatHeader()+'<div class="panel empty"><h3>Chat is not available in preview</h3><p>Sign in with your own account to send messages, or open the management portal to chat as yourself.</p><a class="button-link" href="/">Back to management</a></div>';return chatHeader()+'<section class="chat-shell panel"><aside class="chat-sidebar"><div class="chat-tools"><input type="search" id="chatSearch" placeholder="Search chats" aria-label="Search chats"><button type="button" data-new-group title="New group" aria-label="New group">＋</button></div><div id="chatList" class="chat-list"><p class="note">Loading conversations…</p></div></aside><div class="chat-main" id="chatMain"><div class="chat-no-thread"><span class="empty-art" aria-hidden="true">▤</span><h3>Select a conversation</h3><p class="sub">Start a private message or open a group.</p></div></div></section>'}
 function saveChatDraft(){let el=$('#chatText');if(el&&chatThread)chatDrafts[chatThread]=el.value}
 function readKey(c){return 'hub-read:'+sessionEmail+':'+c.thread}
 function unreadChat(c){
@@ -1150,6 +1179,7 @@ function leadBanner(){
  return '<div class="panel preview-banner"><div><strong>Incharge preview · Read only</strong>'+note+'</div><label class="field">Preview incharge<select id="previewLead">'+options(studioTeams().map(t=>[t.id,title(t)+' · '+t.lead]),current.id)+'</select></label><a class="button-link" href="/">Back to management</a></div>';
 }
 function render(){cancelChatVoice(true);clearPreviews();let ts=works(),ps=people(),tt=teams(),groups=groupedTeams(tt),body='';
+if(role.startsWith('lead:'))groups=[...groups].sort((a,b)=>Number(ownStudio(b.id))-Number(ownStudio(a.id)));
 if(page==='Dashboard'){
 let alerts=dashboardAlerts(ts);body=(isEmployee()?'<header class="employee-hero"><h1>'+esc(actor()||'My workspace')+'</h1>'+departmentBadges(ps[0])+'</header>'+newWorkNotice(unseenWorks().length)+extraWorkSection():pageHead('Overview','Welcome, '+actor()+'. Here is your work overview.'))+(isEmployee()?'':'<div class="alerts">'+alertPanel(activeDepartment==='all'?'Special Day Works':activeDepartment==='video'?'Special Day Videos':'Special Day Posters',alerts.special,false)+'</div>')+'<div class="section-title"><h2>Work overview</h2></div>'+stats(ts);
 if(!isEmployee())body+='<div class="section-title"><h2>Teams</h2><button data-page="Teams">View all teams</button></div><div class="team-grid">'+groups.map(t=>teamCard(t)).join('')+'</div><div class="section-title"><h2>Total members · '+ps.length+'</h2><button data-page="Members">View members</button></div><div class="employee-grid">'+ps.map(p=>personCard(p)).join('')+'</div>';
@@ -1376,7 +1406,7 @@ async function exportMonthlyReport(button){
 }
 function csv(){let rows=[['Work',isEmployee()?'Assigned to':'Member','Team','Assigned by','Work date','Deadline','Priority','Status','Special day','Extra work'],...(page==='Reports'?reportWorks():works()).map(t=>[t.title,person(t.emp)?.name,team(workTeam(t))?.name,t.by,assignmentDay(t),t.date,t.priority,t.status,t.special?'Yes':'No',t.extra?'Yes':'No'])];let s=rows.map(row=>row.map(v=>'"'+String(v??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"').join(',')).join('\n');let u=URL.createObjectURL(new Blob([s],{type:'text/csv'}));let a=document.createElement('a');a.href=u;a.download='design-hub-'+(page==='Reports'?reportMode+'-'+reportPeriod():'works')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 document.addEventListener('click',async e=>{let b=e.target.closest('button');if(!b){let card=e.target.closest('[data-gallery-card]');if(card&&!e.target.closest('a'))showSubmittedPreview(card.dataset.galleryCard);return}let d=b.dataset;
-if(d.emojiOpen!==undefined)return openEmojiPicker(b);if(d.msg){
+if(d.newGroup!==undefined)return newChatGroup();if(d.emojiOpen!==undefined)return openEmojiPicker(b);if(d.msg){
  const msg=chatMessages.find(x=>x.id===Number(d.msg));if(!msg)return;
  if(d.popup)showMessageMenu(b,msg,d.popup);else if(d.chatEmoji)await changeMessage(msg,'react',d.chatEmoji);
  return;

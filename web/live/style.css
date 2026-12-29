@@ -972,3 +972,11 @@ dialog:has(#forwardForm){width:min(440px,94vw);padding:16px;border-radius:22px;b
 .voice-player small{grid-column:3}
 [data-refresh][aria-busy=true]{animation:refresh-turn .9s linear infinite}
 @keyframes refresh-turn{to{transform:rotate(360deg)}}
+.chat-tools{display:flex;gap:8px;align-items:center}
+.chat-tools #chatSearch{flex:1;min-width:0}
+.chat-tools [data-new-group]{border-radius:50%;width:42px;height:42px;padding:0;font-size:23px;flex:none;background:var(--soft);color:var(--ink)}
+dialog:has(#newChatGroup){width:min(440px,95vw)}
+#newChatGroup{display:flex;flex-direction:column;gap:12px;max-height:70dvh}
+#newChatGroup input:not([type=checkbox]){font-size:16px}
+#newChatGroup [type=search]{border-radius:24px}
+#newChatGroup [role=status]:empty{display:none}
