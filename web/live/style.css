@@ -1003,3 +1003,7 @@ dialog:has(#newChatGroup){width:min(440px,95vw)}
  .content .chat-shell.panel{height:calc(100dvh - 136px - max(34px,env(safe-area-inset-bottom)))}
 }
 @media(max-width:720px){body:has(.chat-shell) #askWidget:has(.ask-panel){display:block}}
+.notice-entry{display:grid;width:100%;gap:4px;text-align:left;padding:14px;background:var(--surface);color:var(--ink);border:0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.notice-entry small{color:var(--muted)}
+.notice-entry:hover{background:color-mix(in srgb,var(--ink) 7%,var(--surface))}
+.phone-tabs .unread-count{font-size:10px;min-width:17px;height:17px;padding-inline:4px}
