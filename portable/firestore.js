@@ -41,7 +41,18 @@ export function workspaceStore(db) {
   }
   // Limit compatibility to the worker's fixed operations. No client SQL runs.
   const inbox=root.collection('counters').doc('inbox');
-  return {async chatMessage(thread,id){
+  const chatGroups=root.collection('chatGroups');
+  return {
+  async groupsFor(key){
+    const rows=await chatGroups.where('members','array-contains',key).get();
+    return rows.docs.map(doc=>({id:doc.id,...doc.data()}));
+  },
+  async createGroup(name,members){
+    const ref=chatGroups.doc();
+    await ref.create({name,members,created:new Date().toISOString()});
+    return ref.id;
+  },
+  async chatMessage(thread,id){
     return (await messages(thread).doc(String(id)).get()).data();
   },async chatAction(thread,id,actor,action,value){
     const ref=messages(thread).doc(String(id));
