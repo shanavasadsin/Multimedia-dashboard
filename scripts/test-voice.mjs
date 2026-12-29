@@ -8,7 +8,7 @@ const stream={getTracks:()=>[{stop:()=>stopped++}]};
 class FakeRecorder {
  static isTypeSupported(t){return t.startsWith('audio/webm')}
  constructor(s,options){this.state='inactive';this.mimeType=options.mimeType;recorder=this}
- start(){this.state='recording'}
+ pause(){this.state='paused'} resume(){this.state='recording'} start(){this.state='recording'}
  stop(){this.state='inactive';this.ondataavailable({data:new Blob(['recorded'])});this.onstop()}
 }
 const form={querySelector:s=>s==='[type=submit]'?send:attach};
@@ -16,7 +16,7 @@ const context=vm.createContext({console,Date,Blob,File,MediaRecorder:FakeRecorde
 vm.runInContext(voiceCode,context);
 await vm.runInContext('startChatVoice()',context);
 assert.equal(context.chatVoice.state,'recording');assert.equal(send.disabled,true);assert.equal(mic.disabled,true);assert.match(panel.innerHTML,/Recording/);
-vm.runInContext('stopChatVoice()',context);
+vm.runInContext('toggleRecording()',context);assert.equal(recorder.state,'paused');vm.runInContext('toggleRecording()',context);assert.equal(recorder.state,'recording');vm.runInContext('stopChatVoice()',context);
 assert.equal(context.chatVoice.state,'ready');assert.equal(context.chatVoice.file.type,'audio/webm');assert.equal(context.chatVoice.file.size,8);assert.equal(send.disabled,false);assert.match(panel.innerHTML,/Preview recording/);assert(stopped>0);
 vm.runInContext('cancelChatVoice()',context);assert.equal(context.chatVoice,null);assert.equal(audioUrls.size,0);assert.equal(mic.disabled,false);assert.equal(panel.hidden,true);
 await vm.runInContext('startChatVoice()',context);vm.runInContext('cancelChatVoice()',context);assert.equal(context.chatVoice,null);assert.equal(recorder.state,'inactive');assert.equal(audioUrls.size,0);
