@@ -111,6 +111,19 @@ let editorMix=await chatDir(videoEmail,'all');assert.equal(editorMix.data.depart
 assert.equal((await chatRead(who,'group:department:video','all')).status,403);assert.equal((await chatRead(a,'group:department:video','all')).status,403);
 console.log('PASS: Combined management chat lists both existing departments; employee cross-department restrictions unchanged.');
 let dm=da.data.personal.find(c=>c.name==='Anjali').thread;assert.equal(dbChat.data.personal.find(c=>c.name==='Arun').thread,dm);
+{
+ const groups=[];
+ env.DB.createGroup=async(name,members)=>{groups.push({id:'demo',name,members});return 'demo'};
+ env.DB.groupsFor=async key=>groups.filter(g=>g.members.includes(key));
+ const create=contacts=>api(a,'/api/chat?department=design','POST',JSON.stringify({action:'createGroup',name:'Demo',contacts}),'application/json');
+ assert.equal((await create(['dm:invalid'])).status,403);
+ const result=await create([dm]);assert.equal(result.status,201);
+ const thread=result.data.group.thread;
+ assert.equal((await chatRead(b,thread)).status,200);
+ assert.equal((await chatRead(who,thread)).status,403);
+ assert.equal((await chatRead(a,thread)).status,200);
+ delete env.DB.createGroup;delete env.DB.groupsFor;
+}
 let sent=await chatSend(a,dm,'Private message',new File(['private art'],'private.pdf',{type:'application/pdf'}));assert.equal(sent.status,201);assert.equal(sent.data.message.mine,true);assert.equal(sent.data.message.attachment.name,'private.pdf');
 let received=await chatRead(b,dm);assert.equal(received.data.messages[0].text,'Private message');assert.equal(received.data.messages[0].mine,false);
 assert.equal((await chatRead(who,dm)).status,403);assert.equal((await chatRead(videoEmail,dm,'video')).status,403);assert.equal((await chatSend(who,dm,'Not allowed')).status,403);
