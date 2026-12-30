@@ -1020,3 +1020,7 @@ dialog:has(#newChatGroup){width:min(440px,95vw)}
 .day-jobs p{white-space:pre-wrap;margin:0;padding:9px 12px;background:var(--nav);border-radius:9px}
 @media(max-width:720px){.day-board li{grid-template-columns:1fr;gap:6px}.day-jobs{grid-column:1/-1;grid-row:2}.day-tools input{flex:1;min-width:138px}}
 @media(max-width:420px){.chat-shell .chat-thread-header{gap:5px}.chat-thread-header .sub{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
+.day-board li{grid-template-columns:minmax(150px,24%) minmax(0,1fr) auto}
+.day-board li:before{white-space:nowrap}
+.day-board .day-assign{align-self:center;white-space:nowrap;font-size:13px;padding:7px 12px}
+@media(max-width:720px){.day-board li{grid-template-columns:minmax(0,1fr) auto;column-gap:8px}.day-board .day-assign{grid-area:1/2}}
