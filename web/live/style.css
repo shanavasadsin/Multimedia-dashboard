@@ -1007,3 +1007,19 @@ dialog:has(#newChatGroup){width:min(440px,95vw)}
 .notice-entry small{color:var(--muted)}
 .notice-entry:hover{background:color-mix(in srgb,var(--ink) 7%,var(--surface))}
 .phone-tabs .unread-count{font-size:10px;min-width:17px;height:17px;padding-inline:4px}
+.day-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 18px}
+.day-tools input{width:auto}
+.day-tools button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
+.day-board ol{padding-left:26px;margin:14px 0 0;counter-reset:daily}
+.day-board li{display:grid;grid-template-columns:minmax(150px,24%) 1fr auto;gap:16px;align-items:start;padding:16px 0;border-top:1px solid var(--line);position:relative;overflow-wrap:anywhere}
+.day-board li:before{counter-increment:daily;content:counter(daily) ".";position:absolute;right:calc(100% + 8px);top:17px;color:var(--muted);font-size:13px}
+.day-board strong{display:block}
+.day-board small{color:var(--muted);font-size:13px}
+.day-jobs{display:grid;gap:7px}
+.day-jobs p{white-space:pre-wrap;margin:0;padding:9px 12px;background:var(--nav);border-radius:9px}
+.day-board button{padding:7px 11px;font-size:13px}
+@media(max-width:720px){.day-board li{grid-template-columns:1fr auto;gap:9px}.day-jobs{grid-column:1/-1;grid-row:2}.day-board li button{grid-column:2;grid-row:1}.day-tools input{flex:1;min-width:138px}}
+.wa-tools,.wa-tools a,.wa-tools button{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.chat-thread-header .wa-tools :is(button,a){color:#107854;background:#dcf8ed;border:0;border-radius:50%;padding:0;min-width:36px;height:36px}
+.chat-thread-header .wa-tools a+button{min-width:28px;background:transparent;color:var(--muted);font-size:18px}
+@media(max-width:420px){.chat-shell .chat-thread-header{gap:5px}.chat-thread-header .sub{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
