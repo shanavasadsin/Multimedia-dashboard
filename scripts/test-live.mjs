@@ -560,3 +560,15 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  assert.equal(renamed.data.db.sheets[1].tabName,'February');
  console.log('PASS: Incharge sheet tabs, independent rows and rename');
 }
+
+{
+ const state=(await api(who)).data, note={day:'2026-12-30',emp:state.db.people[0].id,note:'Edit and shoot',previous:''};
+ assert.equal((await act(a,'dailyNote',note,state.revision)).status,403);
+ const saved=await act(who,'dailyNote',note,state.revision);
+ assert.equal(saved.status,200);
+ assert.equal(saved.data.db.dailyNotes[note.day+':'+note.emp],note.note);
+ assert.equal(saved.data.db.tasks.length,state.db.tasks.length);
+ assert.equal((await api(a)).data.db.dailyNotes,undefined);
+ assert.equal((await act(who,'dailyNote',note,saved.data.revision)).status,409);
+ assert.equal((await act(who,'dailyNote',{...note,previous:note.note,note:''},saved.data.revision)).status,200);
+}
