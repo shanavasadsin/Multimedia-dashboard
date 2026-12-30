@@ -45,7 +45,7 @@ const admin=m=>m.role==='admin',employee=m=>m.role.startsWith('emp:'),manager=m=
 // Write scope and employee impersonation stay restricted to the assigned team.
 const seesPerson=(m,p)=>p&&(admin(m)||personTeams(p).some(id=>m.studioIds?.includes(id))||m.emp===p.id);
 const seesWork=(db,m,w)=>w&&(admin(m)||m.emp===w.emp||m.studioIds?.includes(workTeam(db,w)));
-function visible(db,m,revision){let people=db.people.filter(p=>manager(m)||seesPerson(m,p)).map(p=>admin(m)?p:(({email,...rest})=>rest)(p));let teams=db.teams.filter(t=>manager(m)||m.team===t.id||employee(m)&&personTeams(pBy(db,m.emp)).includes(t.id)).map(t=>admin(m)?t:(({email,...rest})=>rest)(t));return {...(admin(m)?{heads:m.heads}:{}),db:{...(manager(m)?{sheets:db.sheets||{}}:{}),teams,people,tasks:db.tasks.filter(w=>manager(m)||seesWork(db,m,w)),resources:db.resources,...visibleTargets(db,m)},role:m.role,name:m.name,email:m.email,revision}}
+function visible(db,m,revision){let people=db.people.filter(p=>manager(m)||seesPerson(m,p)).map(p=>admin(m)?p:(({email,...rest})=>rest)(p));let teams=db.teams.filter(t=>manager(m)||m.team===t.id||employee(m)&&personTeams(pBy(db,m.emp)).includes(t.id)).map(t=>admin(m)?t:(({email,...rest})=>rest)(t));return {...(admin(m)?{heads:m.heads}:{}),db:{...(manager(m)?{sheets:db.sheets||{},dailyNotes:db.dailyNotes||{}}:{}),teams,people,tasks:db.tasks.filter(w=>manager(m)||seesWork(db,m,w)),resources:db.resources,...visibleTargets(db,m)},role:m.role,name:m.name,email:m.email,revision}}
 const record=(w,text)=>w.history.push({text,at:iso()});
 function expectedEmail(db,email,env,skipKind,skipId){let e=lower(email);if(!e)return '';if(!EMAIL.test(e))err(400,'Enter a valid login email.');if(adminEmails(env,db).includes(e))err(400,'The Team Leader email is already in use.');if(db.people.some(x=>!(skipKind==='person'&&x.id===skipId)&&lower(x.email)===e)||db.teams.some(x=>!(skipKind==='team'&&x.id===skipId)&&lower(x.email)===e))err(400,'That login email is already assigned.');return e}
 async function storeFile(env,file,kind,created){if(!(file&&typeof file.arrayBuffer==='function'&&file.size))return null;if(file.size>MAX)err(400,'Maximum file size is 20 MB.');let id=kind+'/'+crypto.randomUUID(),name=trim(file.name,200)||'design-file',type=trim(file.type,100)||'application/octet-stream';await env.BUCKET.put(id,file.stream(),{filename:name,httpMetadata:{contentType:type}});created.push(id);return {fileId:id,name,type,size:file.size}}
@@ -205,6 +205,16 @@ function saveTeamSheet(db,m,x){
  storeSheet({version:version+1,rows});
 }
 async function action(env,db,m,kind,x,file,created,remove){
+ if(kind==='dailyNote'){
+  const person=pBy(db,x.emp),day=x.day;
+  if(!manager(m)||!person||!seesPerson(m,person))err(403,'Choose a member of your studio.');
+  if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day||typeof x.note!=='string'||x.note.length>1200)err(400,'Check the date and note.');
+  const key=day+':'+person.id;
+  db.dailyNotes??={};
+  if((db.dailyNotes[key]||'')!==x.previous)err(409,'This note changed. Reopen it to see the latest version.');
+  if(x.note.trim())db.dailyNotes[key]=x.note.trim();else delete db.dailyNotes[key];
+  return;
+ }
  if(kind==='saveStudioSheet')return saveTeamSheet(db,m,x);
  let w=x.id?wBy(db,x.id):null;
  if(['seen','status','submit','approve','changes','delete','editSubmission','deleteSubmission','removeSubmissionFile'].includes(kind)&&!seesWork(db,m,w))err(404,'Work not found.');
