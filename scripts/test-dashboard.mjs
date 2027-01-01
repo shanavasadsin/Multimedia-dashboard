@@ -308,6 +308,7 @@ galleryFilterCtx.isEmployee=()=>false;let leaderGalleryFilters=vm.runInContext('
 }
 console.log('PASS: Employee gallery only search and date, management retains employee/team selectors, date combines with filters.');
 assert(!src.includes('All submissions'));
+assert(!/galleryUploadWork'\)\{[^}]*input\.value=''/.test(src),'choosing a work keeps the selected files');
 console.log('PASS: Gallery dropdown defaults to All Works and switches by employee, with team scope and submitted works only.');
 const workPeople=[{id:1,name:'Sainul Abid',team:1},{id:2,name:'Dijil Das',team:2}];
 const workFilterCtx=vm.createContext({workEmployeeFilter:'All',teamFilter:'All',statusFilter:'All',query:'',people:()=>workPeople,person:id=>workPeople.find(p=>p.id===id),team:id=>({name:'Studio '+id}),works:()=>[{id:1,emp:1,title:'Poster',status:'Completed'},{id:2,emp:2,title:'Carousel',status:'Pending'},{id:3,emp:1,title:'Brochure',status:'Pending'}],options:items=>items.map(i=>i[1]).join(',')});
