@@ -1024,3 +1024,12 @@ dialog:has(#newChatGroup){width:min(440px,95vw)}
 .day-board li:before{white-space:nowrap}
 .day-board .day-assign{align-self:center;white-space:nowrap;font-size:13px;padding:7px 12px}
 @media(max-width:720px){.day-board li{grid-template-columns:minmax(0,1fr) auto;column-gap:8px}.day-board .day-assign{grid-area:1/2}}
+
+.gallery-head-actions{display:flex;flex-wrap:wrap;gap:10px}
+.badge.student-out-badge{background:#dcebfb;color:#1d4f80;margin-left:auto;white-space:nowrap}
+[data-theme="dark"] .badge.student-out-badge{background:#223c57;color:#b9dafb}
+.department-badge.mentor{background:#f9e7c4;color:#6b4a0c}
+[data-theme="dark"] .department-badge.mentor{background:#4a3a1a;color:#f6dca4}
+.mentor-check{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.mentor-check input{width:20px;height:20px;flex-shrink:0;margin:2px 0 0}
+.mentor-check small{display:block;margin-top:3px;color:var(--muted);font-weight:400}

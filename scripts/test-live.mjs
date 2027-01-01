@@ -572,3 +572,40 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  assert.equal((await act(who,'dailyNote',note,saved.data.revision)).status,409);
  assert.equal((await act(who,'dailyNote',{...note,previous:note.note,note:''},saved.data.revision)).status,200);
 }
+
+{
+ // Mentor chain: tick on the member -> Student Out target -> gallery upload -> automatic count.
+ let rev=(await api(who)).data.revision;
+ const mentorEmail='mentor@example.com',month='2027-01',ok=r=>{assert.equal(r.status,200,JSON.stringify(r.data.error));rev=r.data.revision;return r.data.db};
+ const goals=[{kind:'Student Out',count:3}],base={batch:'Batch 12',workDate:'2027-01-01',notes:'First project'};
+ let db=ok(await act(who,'person',{name:'Mentor One',teamIds:[1,4],email:mentorEmail},rev));
+ const id=db.people.find(p=>p.email===mentorEmail).id;
+ assert.equal((await act(who,'configureTarget',{emp:id,month,unit:'files',goals},rev)).status,400);
+ assert.equal((await act(mentorEmail,'studentOut',{...base,link:'https://example.com/a'},rev)).status,403);
+ ok(await act(who,'person',{id,name:'Mentor One',teamIds:[1,4],email:mentorEmail,mentor:true},rev));
+ db=ok(await act(who,'person',{id,name:'Mentor One',teamIds:[1,4],email:mentorEmail},rev));
+ assert.equal(db.people.find(p=>p.id===id).mentor,true,'older clients keep the mentor tick');
+ ok(await act(who,'configureTarget',{emp:id,month,unit:'files',goals:[...goals,{kind:'Poster',count:1}]},rev));
+ const progress=db=>db.targetMonths.find(t=>t.emp===id&&t.month===month).progress,done=db=>progress(db).counts.map(g=>g.done);
+ for(const bad of [{...base},{...base,batch:' ',link:'https://example.com/a'},{...base,workDate:'2027-02-30',link:'https://example.com/a'},{...base,link:'http://example.com'},{...base,teamId:2,link:'https://example.com/a'}])assert((await act(mentorEmail,'studentOut',bad,rev)).status>=400);
+ db=ok(await act(mentorEmail,'studentOut',{...base,link:'https://example.com/a'},rev));
+ assert.deepEqual(done(db),[1,0]);
+ const png=n=>new File([n],n+'.png',{type:'image/png'});
+ // The video team normally takes one file; student outs take several.
+ db=ok(await act(mentorEmail,'studentOut',{...base,batch:'Batch 13',teamId:4},rev,[png('a'),png('b')]));
+ assert.deepEqual(done(db),[3,0],'student outs never count as posters');
+ const out=db.tasks.find(t=>t.title==='Batch 13');
+ assert.equal(out.studentOut,true);assert.equal(out.status,'Completed');assert.equal(out.submission.notes,'First project');
+ assert.equal((await worker.fetch(req(mentorEmail,'/api/file?id='+out.id+'&kind=submission&subId='+encodeURIComponent(out.submission.files[1].fileId)),env)).status,200);
+ assert.equal((await act(b,'deleteSubmission',{id:out.id},rev)).status,404);
+ assert.equal((await act(who,'assign',{id:out.id,title:'x',emp:id},rev)).status,400);
+ assert.deepEqual(done((await api(who)).data.db),[3,0]);
+ ok(await act(who,'configureTarget',{emp:id,month,unit:'files',goals},rev));
+ db=ok(await act(mentorEmail,'submitTarget',{month,entries:[]},rev));assert.equal(progress(db).status,'Submitted');
+ db=ok(await act(mentorEmail,'deleteSubmission',{id:out.id},rev));
+ assert(!db.tasks.some(t=>t.id===out.id));assert.deepEqual(done(db),[1]);assert(!files.has(out.submission.files[0].fileId));
+ db=ok(await act(who,'studentOut',{...base,emp:id,link:'https://example.com/b'},rev));
+ assert.equal(db.tasks.at(-1).submission.uploadedBy,'Team Leader');assert.equal(db.tasks.at(-1).emp,id);
+ assert.equal((await act(who,'studentOut',{...base,emp:1,link:'https://example.com/b'},rev)).status,403);
+ console.log('PASS: Mentor tick, Student Out target, batch uploads, automatic count, access limits and deletion.');
+}
