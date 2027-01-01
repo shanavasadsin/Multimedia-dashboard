@@ -207,9 +207,9 @@ assert.match(vm.runInContext('table(extraList)',ctx),/extra-work-badge">Extra wo
 assert(src.includes('newWorkNotice(unseenWorks().length)+extraWorkSection()'));
 assert(src.includes("+(isEmployee()?extraWorkSection():'')"));
 console.log('PASS: Compact Extra Work button at top of employee dashboard and My Works, self-only add form in both departments and labelled work rows.');
-const pdfCtx=vm.createContext({TextEncoder,Blob,Uint8Array,reportEmployeeId:'All',isEmployee:()=>false,people:()=>[{id:1,name:'Employee One',team:1},{id:2,name:'Employee Two',team:1}],team:()=>({name:'Studio'}),reportWorks:()=>[{id:1,emp:1,title:'Poster',workDate:'2026-12-22',status:'Completed',workType:'Poster'}],assignmentDay:t=>t.workDate,stat:(ts,s)=>ts.filter(t=>t.status===s).length,fmt:d=>d,submittedPreviewKind:()=>'',document:{createElement:()=>({getContext:()=>({fillRect(){},fillText(){},measureText:s=>({width:s.length*14})}),toBlob:cb=>cb(new Blob([new Uint8Array([255,216,255,217])],{type:'image/jpeg'}))})}});
+const pdfCtx=vm.createContext({TextEncoder,Blob,Uint8Array,reportStudentOuts:()=>[],reportEmployeeId:'All',isEmployee:()=>false,people:()=>[{id:1,name:'Employee One',team:1},{id:2,name:'Employee Two',team:1}],team:()=>({name:'Studio'}),reportWorks:()=>[{id:1,emp:1,title:'Poster',workDate:'2026-12-22',status:'Completed',workType:'Poster'}],assignmentDay:t=>t.workDate,stat:(ts,s)=>ts.filter(t=>t.status===s).length,fmt:d=>d,submittedPreviewKind:()=>'',document:{createElement:()=>({getContext:()=>({fillRect(){},fillText(){},measureText:s=>({width:s.length*14})}),toBlob:cb=>cb(new Blob([new Uint8Array([255,216,255,217])],{type:'image/jpeg'}))})}});
 pdfCtx.allDb={targetMonths:[{emp:1,month:'2026-12',progress:{goal:11,done:2}}]};vm.runInContext(extract('function targetPersonPlan(', 'function targetMeter('),pdfCtx);pdfCtx.activeDepartment='design';vm.runInContext(extract('const deptOf=', 'function setPreview('),pdfCtx);
-vm.runInContext(extract('function submissionFiles(', 'function filePreview(')+extract('function monthlyReportGroups(', 'function csv('),pdfCtx);
+vm.runInContext(extract('function submissionFiles(', 'function filePreview(')+extract('function batchLabel(', 'function galleryItems(')+extract('function monthlyReportGroups(', 'function csv('),pdfCtx);
 assert.equal(vm.runInContext('monthlyReportGroups().length',pdfCtx),2);
 pdfCtx.reportEmployeeId='1';assert.equal(vm.runInContext('monthlyReportGroups()[0].items.length',pdfCtx),1);
 pdfCtx.isEmployee=()=>true;pdfCtx.people=()=>[{id:2,name:'Employee Two',team:1}];assert.equal(vm.runInContext('monthlyReportGroups()[0].name',pdfCtx),'Employee Two');
@@ -246,6 +246,19 @@ assert.equal(vm.runInContext('monthlyReportGroups()[0].items.length',pdfCtx),1);
 let galleryLabels=renderedPages.slice(1).flat();for(let n of ['one.png','two.png','three.png'])assert(galleryLabels.some(s=>s.includes(n)));
 assert(galleryLabels.some(s=>s.includes('3 submitted files')));
 console.log('PASS: Multi-file preview and monthly report grouping retain every file under one work.');
+{
+ const out={id:9,emp:1,studentOut:true,title:'38',workDate:'2026-12-24',status:'Completed',submission:{notes:'Anu, Biju',files:[{fileId:'x',name:'s1.png'},{fileId:'y',name:'s2.png'}]}};
+ pdfCtx.reportStudentOuts=()=>[out];
+ renderedPages.length=0;await vm.runInContext("makeMonthlyReport(monthlyReportGroups(),'2026-12')",pdfCtx);
+ const first=renderedPages[0],all=renderedPages.flat();
+ assert.equal(first[first.indexOf('Students out')+1],'2');assert(all.includes('Students out list')&&all.includes('Students out gallery'));
+ assert(all.some(s=>s==='1. Batch 38')&&all.includes('2 out')&&all.some(s=>s.includes('s2.png')));
+ assert.equal(vm.runInContext('monthlyReportGroups()[0].items.length',pdfCtx),1,'students out stay outside the work count');
+ assert.equal(vm.runInContext('monthlyReportGroups(true)[0].students.length',pdfCtx),0);
+ pdfCtx.targetPersonPlan=()=>({unit:'works',goals:[]});pdfCtx.out=out;assert.equal(vm.runInContext('studentOutCount(out)',pdfCtx),1);
+ pdfCtx.reportStudentOuts=()=>[];
+ console.log('PASS: Monthly PDF reports students out separately, with the same count as the target.');
+}
 vm.runInContext(extract('function filePreview(', 'function clearPreviews('),ctx);
 let mosaic=vm.runInContext('filePreview(task(1))',ctx);assert.match(mosaic,/multi-cover cover-2/);assert.match(mosaic,/data-work-preview="1"/);assert.match(mosaic,/2 files/);assert.equal((mosaic.match(/<img /g)||[]).length,2);
 assert(ctx.popup.indexOf('<img')<ctx.popup.indexOf('Submission form'));
@@ -269,7 +282,7 @@ let editThumbs=vm.runInContext('galleryEditFiles(task(1))',ctx);
 assert.equal((editThumbs.match(/<img /g)||[]).length,2);assert.equal((editThumbs.match(/data-file-remove/g)||[]).length,2);assert.equal((editThumbs.match(/data-file-yes=/g)||[]).length,2);assert.equal((editThumbs.match(/data-file-no/g)||[]).length,2);assert(!editThumbs.includes('checkbox'));assert.match(editThumbs,/file-remove-confirm" hidden/);
 assert.match(extract('async function removeGalleryFile(', 'function editGallerySubmission('),/apiAction\('removeSubmissionFile'/);
 console.log('PASS: Edit submission uses image thumbnails and explicit Yes/No confirmation for each individual file.');
-const galleryFilterCtx=vm.createContext({galleryEmployee:'All',galleryTeam:'All',galleryQuery:'',galleryDate:'',assignmentDay:t=>t.workDate||t.submission?.at,people:()=>[{id:1,name:'Sainul Abid',team:1},{id:2,name:'Dijil Das',team:2}],person:id=>({team:id}),works:()=>[{id:1,emp:1,status:'Completed',title:'Poster',submission:{at:'2026-12-23'}},{id:2,emp:2,status:'Pending',title:'Carousel',submission:{at:'2026-12-22'}},{id:3,emp:1,title:'Unsubmitted'}]});
+const galleryFilterCtx=vm.createContext({galleryMode:'work',galleryEmployee:'All',galleryTeam:'All',galleryQuery:'',galleryDate:'',assignmentDay:t=>t.workDate||t.submission?.at,people:()=>[{id:1,name:'Sainul Abid',team:1},{id:2,name:'Dijil Das',team:2}],person:id=>({team:id}),works:()=>[{id:1,emp:1,status:'Completed',title:'Poster',submission:{at:'2026-12-23'}},{id:2,emp:2,status:'Pending',title:'Carousel',submission:{at:'2026-12-22'}},{id:3,emp:1,title:'Unsubmitted'}]});
 galleryFilterCtx.activeDepartment='design';vm.runInContext(extract('const deptOf=', 'function setPreview('),galleryFilterCtx);
 vm.runInContext(extract('function galleryEmployeeChoices(', 'function mayManageSubmission('),galleryFilterCtx);
 assert.equal(vm.runInContext('galleryItems().length',galleryFilterCtx),2);
@@ -284,6 +297,15 @@ Object.assign(galleryFilterCtx,{isEmployee:()=>true,esc:s=>s,options:items=>item
 vm.runInContext(extract('function galleryFilters(', 'function renderGallery('),galleryFilterCtx);
 let employeeGalleryFilters=vm.runInContext('galleryFilters()',galleryFilterCtx);assert(!employeeGalleryFilters.includes('id="galleryEmployee"')&&!employeeGalleryFilters.includes('id="galleryTeam"'));assert.match(employeeGalleryFilters,/id="galleryDate"/);assert.match(employeeGalleryFilters,/id="gallerySearch"/);
 galleryFilterCtx.isEmployee=()=>false;let leaderGalleryFilters=vm.runInContext('galleryFilters()',galleryFilterCtx);assert.match(leaderGalleryFilters,/id="galleryEmployee"/);assert.match(leaderGalleryFilters,/id="galleryTeam"/);assert.match(leaderGalleryFilters,/id="galleryDate"/);
+{
+ const all=galleryFilterCtx.works;Object.assign(galleryFilterCtx,{galleryEmployee:'All',works:()=>[...all(),{id:7,emp:1,studentOut:true,title:'38',submission:{at:'2026-12-24'}}]});
+ const ids=()=>vm.runInContext('galleryItems().map(t=>t.id).join()',galleryFilterCtx);
+ assert.equal(ids(),'1,2');galleryFilterCtx.galleryMode='students';assert.equal(ids(),'7');
+ assert.equal(vm.runInContext('galleryEmployeeChoices().map(p=>p.id).join()',galleryFilterCtx),'1');
+ assert.match(vm.runInContext('galleryFilters()',galleryFilterCtx),/All mentors/);
+ Object.assign(galleryFilterCtx,{galleryMode:'work',works:all});
+ console.log('PASS: Gallery switches between works and students out.');
+}
 console.log('PASS: Employee gallery only search and date, management retains employee/team selectors, date combines with filters.');
 assert(!src.includes('All submissions'));
 console.log('PASS: Gallery dropdown defaults to All Works and switches by employee, with team scope and submitted works only.');
