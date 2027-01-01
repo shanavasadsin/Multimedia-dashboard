@@ -1033,3 +1033,7 @@ dialog:has(#newChatGroup){width:min(440px,95vw)}
 .mentor-check{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
 .mentor-check input{width:20px;height:20px;flex-shrink:0;margin:2px 0 0}
 .mentor-check small{display:block;margin-top:3px;color:var(--muted);font-weight:400}
+
+.table-wrap .work-row-actions.work-row-actions{display:flex;flex-wrap:wrap;gap:7px}
+.table-wrap .work-row-actions.work-row-actions button{width:auto;min-width:8.5rem}
+.table-wrap .work-row-actions.work-row-actions .delete-work{min-width:4.8rem}

@@ -33,8 +33,8 @@ Object.assign(ctx,{previewMode:false,person:()=>({name:'Arun',team:1}),team:()=>
 vm.runInContext(extract('function statusButton(', 'function overviewWorks(')+extract('function table(', 'function pageHead('),ctx);
 const workTable=vm.runInContext('table(ts)',ctx);
 assert(!workTable.includes('<th>Due date</th>')&&!workTable.includes('<th>Priority</th>'));
-assert.match(workTable,/data-next-status="Completed"/);assert.match(workTable,/data-next-status="Pending"/);
-ctx.previewMode=true;assert.match(vm.runInContext('statusButton(ts[0])',ctx),/disabled/);
+assert.match(workTable,/data-label="Status"/);assert.match(workTable,/data-next-status="Pending"/);
+ctx.previewMode=true;assert.match(vm.runInContext("statusButton({id:1,title:'Old',status:'Completed'})",ctx),/Mark pending/);
 console.log('PASS: Two-state buttons, interactive overview counts, compact work table and read-only preview.');
 Object.assign(ctx,{previewMode:false,page:'Dashboard',works:()=>ctx.ts,teamId:null,personId:null,modalHead:s=>'<h2>'+s+'</h2>',showModal:s=>{ctx.popup=s}});
 vm.runInContext(extract('function overviewWorks(', 'function stats('),ctx);
@@ -81,7 +81,7 @@ vm.runInContext(extract('function localDate(', 'function reportPeriod('),ctx);
 assert.equal(vm.runInContext("groupMyWorks(dates).map(g=>g.works.map(t=>t.id).join(',')).join('|')",ctx),'12,11|13|14|15|16');
 let grouped=vm.runInContext('groupedMyWorks(dates)',ctx);
 assert.match(grouped,/Today's Works · 2/);assert.match(grouped,/Yesterday's Works · 1/);assert.match(grouped,/2026-12-18 · 1/);assert.match(grouped,/Date not recorded · 1/);
-assert.equal((grouped.match(/>Submit work<\/button>/g)||[]).length,dates.length);assert.match(grouped,/Mark completed/);
+assert.equal((grouped.match(/>Submit work<\/button>/g)||[]).length,dates.length);assert.doesNotMatch(src,/Mark completed/);
 assert(!vm.runInContext('table(dates,{allowSubmit:false})',ctx).includes('Submit work'));
 ctx.dates[0].submission={state:'Approved'};
 ctx.canSubmit=t=>!t.submission||t.submission.state==='Changes requested';
@@ -387,7 +387,7 @@ const leadScope=vm.createContext({role:'lead:1',previewMode:false,db:{teams:logi
 vm.runInContext(extract('const person=id=>','const unseenWorks=')+extract('const deptOf=', 'function setPreview(')+extract('function statusButton(', 'function overviewWorks('),leadScope);
 assert.equal(vm.runInContext('teams().length',leadScope),6);
 assert.equal(vm.runInContext('works().length',leadScope),3);
-assert.match(vm.runInContext('statusButton(task(1))',leadScope),/data-toggle-work/);
+assert.match(vm.runInContext("statusButton({...task(1),status:'Completed'})",leadScope),/data-toggle-work/);assert.equal(vm.runInContext("statusButton({...task(1),status:'Pending'})+statusButton({...task(1),status:'Completed',submission:{}})",leadScope),'');
 assert.match(vm.runInContext('statusButton(task(3))',leadScope),/View only/);
 assert.equal(vm.runInContext('canAssign({emp:1,teamId:4})',leadScope),true);
 console.log('PASS: Team leads see all teams but have editing controls only for their own team.');

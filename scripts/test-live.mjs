@@ -22,6 +22,8 @@ const testOrigin='https://test.example';
 function req(email,path='/api/state',method='GET',body,content){let headers={};if(email)Object.assign(headers,{'oai-authenticated-user-id':'id-'+email,'oai-authenticated-user-email':email});if(method==='POST')headers.Origin=testOrigin;if(content)headers['Content-Type']=content;return new Request(testOrigin+path,{method,headers,body})}
 async function api(email,path,method,body,content){let r=await worker.fetch(req(email,path,method,body,content),env);return {status:r.status,data:await r.json()}}
 async function act(email,kind,data,revision,file){let body,content;if(file){body=new FormData();body.append('action',JSON.stringify({kind,data,revision}));for(const f of Array.isArray(file)?file:[file])body.append('file',f)}else{body=JSON.stringify({kind,data,revision});content='application/json'}return api(email,'/api/action','POST',body,content)}
+// Works completed before submissions were required.
+function completeOld(id){const db=JSON.parse(row.data);db.tasks.find(t=>t.id===id).status='Completed';row.data=JSON.stringify(db)}
 let s=await api(who);assert.equal(s.status,200);assert.equal(s.data.db.tasks.length,12);assert.equal(s.data.db.teams.length,6);assert.equal(s.data.db.teams.filter(t=>t.department==='video').length,3);
 // Simulate existing live data saved before the rename and status simplification.
 let legacy=JSON.parse(row.data);legacy.teams[1].name='Team Ads';legacy.teams[2].name='Academic Works';legacy.tasks[2].status='In Progress';legacy.tasks[3].status='Review';row.data=JSON.stringify(legacy);
@@ -65,7 +67,7 @@ assert.equal(sa.data.db.tasks.find(t=>t.id===id).unseen,false);
 assert.equal(sa.data.db.tasks.find(t=>t.id===id).status,'Pending');
 assert.equal((await api(a)).data.db.tasks.filter(t=>t.unseen===true).length,0);
 console.log('PASS: Only the assigned employee clears unread work, persisted across reloads without changing work status.');
-let statusChange=await act(a,'status',{id,status:'Completed'},sa.data.revision);assert.equal(statusChange.status,200);assert.equal(statusChange.data.db.tasks.find(t=>t.id===id).status,'Completed');assert(statusChange.data.db.tasks.find(t=>t.id===id).history.at(-1).text.includes('Arun'));assert.equal((await act(b,'status',{id,status:'Pending'},statusChange.data.revision)).status,404);
+for(const user of [a,who])assert.equal((await act(user,'status',{id,status:'Completed'},sa.data.revision)).status,400);completeOld(id);let statusChange=await api(a);assert.equal(statusChange.data.db.tasks.find(t=>t.id===id).status,'Completed');assert.equal((await act(b,'status',{id,status:'Pending'},statusChange.data.revision)).status,404);
 statusChange=await act(lead,'status',{id,status:'Pending'},statusChange.data.revision);assert.equal(statusChange.status,200);assert.equal(statusChange.data.db.tasks.find(t=>t.id===id).status,'Pending');sa=await api(a);assert.equal((await act(a,'status',{id,status:'In Progress'},sa.data.revision)).status,400);
 let upload=await act(a,'submit',{id,notes:'done'},sa.data.revision,new File(['hello'],'art.png',{type:'image/png'}));assert.equal(upload.status,200);assert.equal(upload.data.db.tasks.find(x=>x.id===id).status,'Completed');
 assert.equal((await act(a,'approve',{id},upload.data.revision)).status,403);
@@ -389,7 +391,7 @@ let dualVid=dualAssigned.data.db.tasks.find(w=>w.title==='Hybrid video');
 assert.equal(dualVid.teamId,4);
 assert((await api(lead)).data.db.tasks.some(w=>w.id===dualVid.id));
 assert((await api(videoLead)).data.db.tasks.some(w=>w.emp===1&&w.teamId===1));
-dualAssigned=await act(lead,'status',{id:dualVid.id,status:'Completed'},dualAssigned.data.revision);assert.equal(dualAssigned.status,200);
+completeOld(dualVid.id);dualAssigned=await api(lead);assert.equal(dualAssigned.status,200);
 assert.equal((await act(lead,'assign',{emp:1,teamId:5,title:'Unauthorized'},dualAssigned.data.revision)).status,403);
 assert((await api(a)).data.db.tasks.some(w=>w.id===dualVid.id));
 assert.equal((await act(a,'submit',{id:dualVid.id},dualAssigned.data.revision,[new File(['1'],'a.png'),new File(['2'],'b.png')])).status,400);
@@ -430,7 +432,7 @@ let seedTarget=(await api('sainul@example.com')).data.db.targetDefaults[0];asser
 console.log('PASS: Monthly target plans and recurring defaults, categories, file counts, no double counting, month and employee scope, progress, submit gating, stale submissions and Sainul default.');
 const sainulEmail='sainul@example.com',sainulId=sainul.data.db.people.find(p=>p.email===sainulEmail).id;
 let fresh=await api(sainulEmail),poster=await act(sainulEmail,'extraWork',{title:'Auto poster',workDate:'2026-12-23',workType:'Poster',teamId:1},fresh.data.revision),autoId=poster.data.db.tasks.find(w=>w.title==='Auto poster').id;
-let completed=await act(sainulEmail,'status',{id:autoId,status:'Completed'},poster.data.revision);
+completeOld(autoId);let completed=await api(sainulEmail);
 const autoProgress=r=>r.data.db.targetMonths.find(t=>t.emp===sainulId&&t.month==='2026-12')?.progress;
 assert.equal(autoProgress(completed).counts[0].done,1);
 assert.equal(autoProgress(completed).unsubmittedPoster,1);
@@ -444,7 +446,7 @@ let classified=await act(sainulEmail,'saveTarget',{month:'2026-12',entries:[{wor
 assert.equal(autoProgress(classified).counts[0].done,1);assert.equal(autoProgress(classified).counts[1].done,1);
 let nextMonth=await act(sainulEmail,'extraWork',{title:'Future poster',workDate:'2027-01-01',workType:'Poster',teamId:1},classified.data.revision);
 let futureId=nextMonth.data.db.tasks.find(w=>w.title==='Future poster').id;
-let futureDone=await act(sainulEmail,'status',{id:futureId,status:'Completed'},nextMonth.data.revision);
+completeOld(futureId);let futureDone=await api(sainulEmail);
 assert.equal(autoProgress(futureDone).counts[0].done,1);
 assert.equal(futureDone.data.db.targetMonths.find(t=>t.month==='2027-01').progress.counts[0].done,1);
 console.log('PASS: Regular poster count automatically updates on completion, reopening, multi-file submission and category change; recurring month and management views match.');
