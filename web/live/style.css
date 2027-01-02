@@ -1093,3 +1093,5 @@ button.type-card:hover{border-color:var(--accent)}
 .auto-note{display:none}
 form:has(#teamTargetAuto option:not([value=""]):checked) .team-manual{display:none}
 form:has(#teamTargetAuto option:not([value=""]):checked) .auto-note{display:block}
+.team-target-row{display:grid;grid-template-columns:minmax(0,1fr) 96px 42px;gap:8px;align-items:end;margin-bottom:10px}
+.team-target-row button{height:42px;padding:0;font-size:18px}

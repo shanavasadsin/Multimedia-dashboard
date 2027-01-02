@@ -743,5 +743,13 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  const id=db.teamTargets.find(t=>t.month===month).id;assert.equal((await act(who,'teamTargetDone',{id,done:9},rev)).status,400);
  db=ok(await act(who,'teamTarget',{id,name:'Poster',teamId:1,count:10,auto:'',done:2},rev));assert.equal(done(db)[0],2);
  db=ok(await act(who,'teamTargetCopy',{month:'2027-10',from:month},rev));assert.equal(db.teamTargets.find(t=>t.month==='2027-10'&&t.auto==='Poster').done,1);
+ {
+  // Each team writes its own list of targets, saved together.
+  const month='2027-11',add=(who,teamId,items)=>act(who,'teamTarget',{month,teamId,items},rev),names=db=>db.teamTargets.filter(t=>t.month===month).map(t=>[t.name,t.count,t.done,t.auto]);
+  let db=ok(await add(who,1,[{name:'PLACEMENT POSTERS',count:6},{name:'MONTH RECAP',count:1}]));assert.deepEqual(names(db),[['PLACEMENT POSTERS',6,0,''],['MONTH RECAP',1,0,'']]);
+  assert.equal((await add(who,1,[{name:'Fine',count:1},{name:'',count:2}])).status,400);assert.equal((await add(who,1,[])).status,400);assert.equal((await add(email,1,[{name:'x',count:1}])).status,403);
+  assert.equal(names((await api(who)).data.db).length,2,'a list with a mistake saves nothing');
+  const id=db.teamTargets.find(t=>t.name==='MONTH RECAP').id;db=ok(await act(who,'teamTarget',{id,teamId:1,name:'MONTH RECAP VIDEO',count:2,auto:'',done:1},rev));assert.deepEqual(names(db)[1],['MONTH RECAP VIDEO',2,1,'']);
+ }
  console.log('PASS: Automatic team targets count completed works by type, team and month.');
 }

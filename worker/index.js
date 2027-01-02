@@ -173,11 +173,17 @@ function changeTeamTarget(db,m,kind,x){
  if(kind==='teamTargetDelete'){if(!old)err(400,'Choose a team target.');db.teamTargets=list.filter(t=>t!==old);return}
  if(kind==='teamTargetDone'){if(!old)err(400,'Choose a team target.');if(old.auto)err(400,'This target counts automatically.');old.done=count(x.done,0);return}
  if(kind!=='teamTarget')err(400,'Invalid action.');
+ // Several new targets for one team are saved together, or not at all.
+ if(x.items!==undefined){
+  if(x.id||!Array.isArray(x.items)||!x.items.length||x.items.length>50)err(400,'Add between 1 and 50 targets at a time.');
+  for(const item of x.items)changeTeamTarget(db,m,kind,{month:x.month,teamId:x.teamId,name:item?.name,count:item?.count});
+  return;
+ }
  const team=Number(x.teamId)?tBy(db,Number(x.teamId)):null,teamId=team?studioKey(db,team):0,name=trim(x.name,120);
  if(Number(x.teamId)&&!team||!ownsTeamTarget(m,teamId))err(403,'Choose your own team.');
  if(!name)err(400,'Enter the team target.');
  if(!old&&!validMonth(x.month))err(400,'Choose a valid month.');
- if(!old&&list.filter(t=>t.month===x.month).length>=100)err(400,'Maximum 100 team targets per month.');
+ if(!old&&list.filter(t=>t.month===x.month).length>=300)err(400,'Maximum 300 team targets per month.');
  if(x.auto&&!autoTeamKinds.includes(x.auto))err(400,'Choose what to count.');
  const data={teamId,name,count:count(x.count,1),auto:x.auto||'',done:x.auto?0:count(x.done??0,0)};
  if(old)Object.assign(old,data);else list.push({id:nextTeamTarget(db),month:x.month,...data});
