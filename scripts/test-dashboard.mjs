@@ -296,13 +296,13 @@ console.log('PASS: Own-work gallery controls and separate original file download
  // Instagram: phones hand the files over, computers download them and open Instagram.
  const run=async(userAgent,active)=>{
   const log=[],status={textContent:''},button={disabled:true},files=[{fileId:'a',name:'1.png',type:'image/png',size:3},{fileId:'b',name:'notes.pdf',type:'application/pdf',size:3},{fileId:'c',name:'2.jpg',type:'image/jpeg',size:3}];
-  const c=vm.createContext({File,task:()=>({id:1,submission:{files}}),allowed:()=>true,submissionFiles:s=>s.files,submissionUrl:(t,f)=>f.fileId,modalHead:x=>x,showModal:()=>{c.modal.open=true},modal:{open:false,close(){this.open=false}},$:q=>q==='#instagramStatus'?status:button,notify:x=>log.push(x),fetch:async()=>new Response('abc'),downloadGalleryWork:async(id,list)=>log.push(['download',...list.map(f=>f.name)]),window:{open:u=>log.push(['open',u])},navigator:{userAgent,maxTouchPoints:0,userActivation:{isActive:active},canShare:()=>true,share:async d=>log.push(['share',...d.files.map(f=>f.name+' '+f.type)])}});
+  const c=vm.createContext({File,task:()=>({id:1,submission:{files}}),allowed:()=>true,submissionFiles:s=>s.files,submissionUrl:(t,f)=>f.fileId,modalHead:x=>x,showModal:()=>{c.modal.open=true},modal:{open:false,close(){this.open=false}},$:q=>q==='#instagramStatus'?status:button,notify:x=>log.push(x),canPost:()=>true,postLinkForm:()=>'',postDialog:id=>log.push(['link',id]),fetch:async()=>new Response('abc'),downloadGalleryWork:async(id,list)=>log.push(['download',...list.map(f=>f.name)]),window:{open:u=>log.push(['open',u])},navigator:{userAgent,maxTouchPoints:0,userActivation:{isActive:active},canShare:()=>true,share:async d=>log.push(['share',...d.files.map(f=>f.name+' '+f.type)])}});
   vm.runInContext(extract('let instagramReady=','function downloadFile('),c);await vm.runInContext('postOnInstagram(1)',c);return {log,button,c};
  };
  assert.deepEqual((await run('Macintosh',true)).log,[['open','https://www.instagram.com/'],['download','1.png','2.jpg']]);
  const shared=['share','1.png image/png','2.jpg image/jpeg'];
- assert.deepEqual((await run('iPhone',true)).log,[shared]);
- const late=await run('Android',false);assert.deepEqual([late.log,late.button.disabled],[[],false]);await vm.runInContext('shareToInstagram()',late.c);assert.deepEqual(late.log,[shared]);
+ assert.deepEqual((await run('iPhone',true)).log,[shared,['link',1]],'the post link is asked for after sharing');
+ const late=await run('Android',false);assert.deepEqual([late.log,late.button.disabled],[[],false]);await vm.runInContext('shareToInstagram()',late.c);assert.deepEqual(late.log,[shared,['link',1]]);
  assert.equal(vm.runInContext("instagramFiles({...task(1),studentOut:true}).length",late.c),0,'student outs have no Instagram button');
  console.log('PASS: Instagram posting shares files on phones and downloads them on computers.');
 }
