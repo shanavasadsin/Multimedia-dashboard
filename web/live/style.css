@@ -1108,3 +1108,5 @@ form:has(#teamTargetAuto option:not([value=""]):checked) .auto-note{display:bloc
 .target-linked .target-work-row{grid-template-columns:48px minmax(0,1fr) auto;width:100%;text-align:left;cursor:default;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;font-weight:400}
 .target-linked button.target-work-row{cursor:pointer}
 .target-linked button.target-work-row:hover{background:var(--soft)}
+.team-page-target{margin:20px 0}
+.team-page-target .target-counts{grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))}
