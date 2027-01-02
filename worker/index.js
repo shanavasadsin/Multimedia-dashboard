@@ -131,11 +131,28 @@ function saveTargetEntries(db,m,x,submit){
  if(submit){if(!targetProgress(db,plan).proofComplete)err(400,'Complete and upload works for every target category before submitting.');let auto=[...posterAutomaticUnits(db,plan).entries,...markedUnits(db,plan)];for(let e of auto)if(!used.has(e.workId+'|'+e.fileId))plan.entries.push(e);plan.submittedAt=iso()}
  db.targetMonths=db.targetMonths.filter(t=>!(t.emp===emp&&t.month===month));db.targetMonths.push(plan)
 }
-// Team targets are typed in by hand: a name, a number to reach and how much is done. Team 0 means every team.
+// Team targets: a name, a number to reach and how much is done. Team 0 means every team.
+// Done is typed by hand, or counted from completed works when "auto" names a work type.
+const autoTeamKinds=['All works',...targetKinds];
+function workKind(db,w){
+ if(w.studentOut)return 'Student Out';
+ const own=ownAllowed(w)&&(w.ownConcept||db.targetMonths.some(t=>t.emp===w.emp&&t.month===targetWorkMonth(w)&&t.entries.some(e=>e.workId===w.id&&e.kind.startsWith('Own Concept'))));
+ return ownAllowed(w)?(own?'Own Concept ':'')+(tBy(db,workTeam(db,w))?.department==='video'?'Video':'Poster'):w.workType;
+}
+// Same quantities as the report: one per work, unless its title ends with a number of designs.
+function workCount(db,w){
+ if(w.studentOut)return targetPlan(db,w.emp,targetWorkMonth(w))?.unit==='works'?1:submissionFiles(w).length||1;
+ const m=String(w.title||'').match(/\(\s*([1-9]\d{0,2})(?:\s+(?:designs?|slides?|posters?|works?|covers?|pages?|videos?))?(?:,\s*story size (?:excluded|not included))?\s*\)\s*$/i);
+ return m?Number(m[1]):1;
+}
+function teamTargetDone(db,t){
+ if(!t.auto)return t.done;
+ return db.tasks.filter(w=>w.status==='Completed'&&targetWorkMonth(w)===t.month&&(t.auto==='All works'?!w.studentOut:workKind(db,w)===t.auto)).filter(w=>{const team=tBy(db,workTeam(db,w));return !t.teamId||team&&studioKey(db,team)===t.teamId}).reduce((n,w)=>n+workCount(db,w),0);
+}
 const ownsTeamTarget=(m,teamId)=>admin(m)||manager(m)&&!!m.studioIds?.includes(teamId);
 function visibleTeamTargets(db,m){
  const own=employee(m)?personTeams(pBy(db,m.emp)).map(id=>tBy(db,id)).filter(Boolean).map(t=>studioKey(db,t)):null;
- return (db.teamTargets||[]).filter(t=>!own||!t.teamId||own.includes(t.teamId)).map(t=>({...t,team:tBy(db,t.teamId)?.name||'',canEdit:ownsTeamTarget(m,t.teamId)}));
+ return (db.teamTargets||[]).filter(t=>!own||!t.teamId||own.includes(t.teamId)).map(t=>({...t,done:teamTargetDone(db,t),team:tBy(db,t.teamId)?.name||'',canEdit:ownsTeamTarget(m,t.teamId)}));
 }
 function changeTeamTarget(db,m,kind,x){
  if(!manager(m))err(403,'Only the Team Leader or team incharge can change team targets.');
@@ -152,14 +169,15 @@ function changeTeamTarget(db,m,kind,x){
  if(x.id&&!old)err(404,'Team target not found.');
  if(old&&!ownsTeamTarget(m,old.teamId))err(403,'You can only change your own team target.');
  if(kind==='teamTargetDelete'){if(!old)err(400,'Choose a team target.');db.teamTargets=list.filter(t=>t!==old);return}
- if(kind==='teamTargetDone'){if(!old)err(400,'Choose a team target.');old.done=count(x.done,0);return}
+ if(kind==='teamTargetDone'){if(!old)err(400,'Choose a team target.');if(old.auto)err(400,'This target counts automatically.');old.done=count(x.done,0);return}
  if(kind!=='teamTarget')err(400,'Invalid action.');
  const team=Number(x.teamId)?tBy(db,Number(x.teamId)):null,teamId=team?studioKey(db,team):0,name=trim(x.name,120);
  if(Number(x.teamId)&&!team||!ownsTeamTarget(m,teamId))err(403,'Choose your own team.');
  if(!name)err(400,'Enter the team target.');
  if(!old&&!validMonth(x.month))err(400,'Choose a valid month.');
  if(!old&&list.filter(t=>t.month===x.month).length>=100)err(400,'Maximum 100 team targets per month.');
- const data={teamId,name,count:count(x.count,1),done:count(x.done??0,0)};
+ if(x.auto&&!autoTeamKinds.includes(x.auto))err(400,'Choose what to count.');
+ const data={teamId,name,count:count(x.count,1),auto:x.auto||'',done:x.auto?0:count(x.done??0,0)};
  if(old)Object.assign(old,data);else list.push({id:nextTeamTarget(db),month:x.month,...data});
 }
 function nextTeamTarget(db){return Math.max(0,...db.teamTargets.map(t=>t.id))+1}

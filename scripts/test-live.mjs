@@ -708,3 +708,24 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  db=ok(await act(who,'teamTargetDelete',{id:hidden.id},rev));assert(!db.teamTargets.some(t=>t.id===hidden.id));assert.equal(new Set(db.teamTargets.map(t=>t.id)).size,db.teamTargets.length);
  console.log('PASS: Team targets are added, updated, copied and protected by team.');
 }
+
+{
+ // Automatic team targets follow completed works by type, team and month.
+ let rev=(await api(who)).data.revision;const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.data.error));rev=r.data.revision;return r.data.db},month='2027-09',link='https://example.com/a';
+ const teams=(await api(who)).data.db.teams,one=teams.find(t=>t.id===1),two=teams.find(t=>t.name!==one.name&&t.department!=='video');
+ const email='auto@example.com',emps=[];for(const [teamId,mail] of [[1,email],[two.id,'auto2@example.com']])emps.push(ok(await act(who,'person',{name:'Auto '+teamId,teamIds:[teamId],email:mail,mentor:true},rev)).people.at(-1).id);
+ const target=(auto,teamId)=>act(who,'teamTarget',{month,name:auto,teamId,count:10,auto,done:7},rev);
+ for(const [auto,team] of [['Poster',1],['Poster',0],['Own Concept Poster',1],['Carousel',1],['All works',1],['Student Out',1]])ok(await target(auto,team));
+ assert.equal((await target('Nonsense',1)).status,400);
+ const done=db=>db.teamTargets.filter(t=>t.month===month).map(t=>t.done);
+ const work=async(emp,teamId,x,submit=true)=>{const id=ok(await act(who,'assign',{title:'W',emp,teamId,workDate:month+'-05',workType:'Poster',desc:'x',...x},rev)).tasks.at(-1).id;return submit?ok(await act(who,'submit',{id,link},rev)):null};
+ await work(emps[0],1,{},false);assert.deepEqual(done(await work(emps[0],1,{})),[1,1,0,0,1,0],'pending works are not counted');
+ await work(emps[0],1,{workDate:'2027-10-01'});await work(emps[0],1,{ownConcept:true});await work(emps[0],1,{workType:'Carousel'});await work(emps[0],1,{title:'Covers (3 designs)'});
+ let db=await work(emps[1],two.id,{});assert.deepEqual(done(db),[4,5,1,1,6,0]);
+ db=ok(await act(email,'studentOut',{batch:'1',workDate:month+'-06',link},rev));
+ assert.deepEqual(done(db),[4,5,1,1,6,1],'a member sees whole-team counts');
+ const id=db.teamTargets.find(t=>t.month===month).id;assert.equal((await act(who,'teamTargetDone',{id,done:9},rev)).status,400);
+ db=ok(await act(who,'teamTarget',{id,name:'Poster',teamId:1,count:10,auto:'',done:2},rev));assert.equal(done(db)[0],2);
+ db=ok(await act(who,'teamTargetCopy',{month:'2027-10',from:month},rev));assert.equal(db.teamTargets.find(t=>t.month==='2027-10'&&t.auto==='Poster').done,1);
+ console.log('PASS: Automatic team targets count completed works by type, team and month.');
+}

@@ -1089,3 +1089,9 @@ button.type-card:hover{border-color:var(--accent)}
 .team-target-actions{display:flex;gap:8px;grid-row:1;grid-column:3}
 .team-target .target-meter{grid-column:1/-1;margin:0}
 @media(max-width:720px){.team-target{grid-template-columns:minmax(0,1fr) auto}.team-target-name{grid-column:1/-1}.team-target-actions{grid-row:auto;grid-column:2}.team-target-actions button{padding:10px 12px}.team-target .target-meter{order:1}}
+
+.auto-note{display:none}
+form:has(#teamTargetAuto option:not([value=""]):checked) .team-done{display:none}
+form:has(#teamTargetAuto option:not([value=""]):checked) .auto-note{display:block}
+.badge.auto-badge{background:#dcebfb;color:#1d4f80}
+[data-theme="dark"] .badge.auto-badge{background:#223c57;color:#b9dafb}
