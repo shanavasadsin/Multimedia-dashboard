@@ -611,3 +611,18 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  assert.equal((await act(who,'studentOut',{...base,emp:1,link:'https://example.com/b'},rev)).status,403);
  console.log('PASS: Mentor tick, Student Out target, batch uploads, automatic count, access limits and deletion.');
 }
+
+{
+ // Thumbnail is its own work type and target, and never counts as a poster.
+ let state=await api(who),rev=state.data.revision;const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.data.error));rev=r.data.revision;return r.data.db};
+ let db=ok(await act(who,'person',{name:'Thumb One',teamIds:[1],email:'thumb@example.com'},rev));const emp=db.people.at(-1).id,month='2027-03';
+ ok(await act(who,'configureTarget',{emp,month,unit:'files',goals:[{kind:'Poster',count:2},{kind:'Thumbnail',count:2}]},rev));
+ db=ok(await act(who,'assign',{title:'YouTube cover',emp,teamId:1,workDate:month+'-01',workType:'Thumbnail',desc:'x'},rev));const w=db.tasks.at(-1);assert.equal(w.workType,'Thumbnail');
+ db=ok(await act('thumb@example.com','submit',{id:w.id,link:'https://example.com/t'},rev));
+ const done=db=>db.targetMonths.find(t=>t.emp===emp&&t.month===month).progress.counts.map(g=>g.done);assert.deepEqual(done(db),[0,0]);
+ assert.equal((await act('thumb@example.com','submitTarget',{month,entries:[{workId:w.id,fileId:'',kind:'Poster'}]},rev)).status,400);
+ ok(await act(who,'configureTarget',{emp,month,unit:'files',goals:[{kind:'Thumbnail',count:1}]},rev));
+ db=ok(await act('thumb@example.com','submitTarget',{month,entries:[{workId:w.id,fileId:'',kind:'Thumbnail'}]},rev));assert.deepEqual(done(db),[1]);
+ ok(await act('thumb@example.com','extraWork',{title:'Extra cover',workDate:month+'-02',workType:'Thumbnail'},rev));
+ console.log('PASS: Thumbnail work type, extra work and monthly target.');
+}

@@ -61,7 +61,7 @@ assert(ctx.popup.includes('Arun')&&ctx.popup.includes('Nisha'));
 console.log('PASS: New work form includes separate work name, employee, team, work date, content and reference URLs.');
 
 assert.match(ctx.popup,/Work type/);
-assert.equal((ctx.popup.match(/type="radio" name="workType"/g)||[]).length,2);
+assert.equal((ctx.popup.match(/type="radio" name="workType"/g)||[]).length,3);assert.match(ctx.popup,/value="Thumbnail" required/);
 assert.match(ctx.popup,/value="Poster" required/);assert.match(ctx.popup,/value="Carousel" required/);
 assert(ctx.popup.indexOf('Work type')<ctx.popup.indexOf('Content<textarea'));
 ctx.activeDepartment='video';vm.runInContext('assign()',ctx);assert(!ctx.popup.includes('name="workType"'));
@@ -304,9 +304,9 @@ galleryFilterCtx.isEmployee=()=>false;let leaderGalleryFilters=vm.runInContext('
  assert.equal(vm.runInContext('galleryEmployeeChoices().map(p=>p.id).join()',galleryFilterCtx),'1');
  assert.match(vm.runInContext('galleryFilters()',galleryFilterCtx),/All mentors/);
  Object.assign(galleryFilterCtx,{galleryMode:'work',works:all});
- const typed=[{id:1,workType:'Poster',teamId:1},{id:2,workType:'Carousel',teamId:1},{id:3,workType:'',teamId:1},{id:4,workType:'',teamId:9}].map(t=>({...t,emp:1,title:'W',submission:{at:'2026-12-2'+(9-t.id)}}));
+ const typed=[{id:1,workType:'Poster',teamId:1},{id:2,workType:'Carousel',teamId:1},{id:3,workType:'',teamId:1},{id:5,workType:'Thumbnail',teamId:1},{id:4,workType:'',teamId:9}].map(t=>({...t,emp:1,title:'W',submission:{at:'2026-12-2'+(9-t.id)}}));
  const baseTeam=galleryFilterCtx.team;Object.assign(galleryFilterCtx,{works:()=>typed,team:id=>({id,department:id===9?'video':'design'})});
- for(const [type,expected] of [['All','1,2,3,4'],['Poster','1,3'],['Carousel','2']]){galleryFilterCtx.galleryType=type;assert.equal(ids(),expected)}
+ for(const [type,expected] of [['All','1,2,3,4,5'],['Poster','1,3'],['Carousel','2'],['Thumbnail','5']]){galleryFilterCtx.galleryType=type;assert.equal(ids(),expected)}
  Object.assign(galleryFilterCtx,{galleryType:'All',works:all,team:baseTeam});
  console.log('PASS: Gallery switches between works and students out, and filters posters and carousels.');
 }

@@ -1054,3 +1054,11 @@ dialog:has(#newChatGroup){width:min(440px,95vw)}
 .slide-button:hover{background:#ecebf7}
 .slide-button:disabled{opacity:0;pointer-events:none}
 @media(max-width:720px){.slides{--slide:52vh}.slide-button{width:44px;height:44px;left:6px}.slide-button.next{right:6px}}
+
+.work-type-options{grid-template-columns:repeat(auto-fit,minmax(128px,1fr))}
+:root:not([data-theme="dark"]) .badge.work-type-badge.thumbnail-badge{background:#f8e3bd;color:#67480f}
+[data-theme="dark"] .badge.work-type-badge.thumbnail-badge{background:#4e3c19;color:#fbe2ab}
+:root:not([data-theme="dark"]) .work-type-option:has(input[value="Thumbnail"]:checked){background:#fbf0d9;border-color:#cfa453;color:#67480f}
+[data-theme="dark"] .work-type-option:has(input[value="Thumbnail"]:checked){background:#4e3c19;border-color:#b08d47;color:#fbe2ab}
+.work-type-option input[value="Thumbnail"]{accent-color:#a8761d}
+@media(max-width:720px){.gallery-switch button{padding-inline:6px}}
