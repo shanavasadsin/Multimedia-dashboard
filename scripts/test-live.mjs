@@ -783,5 +783,16 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  assert.equal((await tick(clip,'posted')).status,400,'thumbnail comes first');
  ok(await tick(clip,'thumbnail'));assert.deepEqual(steps(ok(await tick(clip,'posted')),clip),['thumbnail','posted']);
  assert.deepEqual(steps(ok(await tick(clip,'thumbnail',false)),clip),[],'undoing the thumbnail undoes the post');
+
+ // A thumbnail work names its video and finishes that step when it is submitted.
+ const film=await add(video.id);await submit(film);const forFilm=x=>act(who,'assign',{title:'T',emp,teamId:1,workDate:'2027-04-03',workType:'Thumbnail',desc:'x',forVideo:film,...x},rev);
+ assert.equal((await forFilm({forVideo:poster})).status,400);assert.equal((await forFilm({forVideo:999999})).status,400);
+ assert.equal(ok(await forFilm({workType:'Poster'})).tasks.at(-1).forVideo,0,'only thumbnails are linked');
+ let now=ok(await forFilm({}));const art=now.tasks.at(-1).id,filmOf=db=>db.tasks.find(w=>w.id===film);assert.deepEqual([now.tasks.at(-1).forVideoTitle,filmOf(now).thumbnailWork.status],['P','Pending']);
+ assert.equal((await tick(film,'posted')).status,400);now=await submit(art);assert.equal(filmOf(now).thumbnailWork.status,'Completed');
+ assert.equal((await tick(film,'thumbnail',false)).status,400);assert.deepEqual(steps(ok(await tick(film,'posted')),film),['posted']);
+ assert.equal(ok(await act(who,'assign',{id:art,title:'T2',emp,teamId:1,workType:'Thumbnail',desc:'x'},rev)).tasks.find(w=>w.id===art).forVideo,film,'editing keeps the video');
+ const stored=filmOf((await api(email)).data.db);assert.equal(stored.thumbnailWork.id,art);
+ assert.equal(ok(await act(who,'delete',{id:film},rev)).tasks.find(w=>w.id===art).forVideo,0);
  console.log('PASS: Posting ticks follow the poster and video steps.');
 }
