@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "npm run build && node scripts/test-live.mjs && node scripts/test-dashboard.mjs && node scripts/test-voice.mjs && node scripts/test-portable.mjs",
+    "test": "npm run build && node scripts/test-live.mjs && node scripts/test-dashboard.mjs && node scripts/test-voice.mjs && node scripts/test-portable.mjs && node scripts/test-drive.mjs && node scripts/test-large-upload.mjs",
     "dev": "node --env-file-if-exists=.env.local scripts/dev.mjs",
     "db:init": "node --env-file-if-exists=.env.local scripts/init-db.mjs"
   },

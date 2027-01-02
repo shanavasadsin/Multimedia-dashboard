@@ -779,7 +779,7 @@ dialog:has(.team-sheet){width:min(1560px,97vw);max-width:97vw;padding:0;overflow
 .book-tabs button:hover{background:#80808020}
 
 /* Keep workspace notices clear of the floating assistant. */
-#toast{z-index:1000;bottom:calc(94px + env(safe-area-inset-bottom));max-width:min(450px,calc(100vw - 40px));overflow-wrap:anywhere;line-height:1.45}
+#toast{top:auto;left:auto;margin:0;border:0;width:auto;z-index:1000;bottom:calc(94px + env(safe-area-inset-bottom));max-width:min(450px,calc(100vw - 40px));overflow-wrap:anywhere;line-height:1.45}
 body:has(.chat-shell) #askWidget{display:none}
 .inbox-title{font-size:28px;margin:0 0 14px}
 .chat-shell.panel{grid-template-columns:minmax(265px,31%) minmax(0,1fr);height:clamp(480px,74dvh,860px);min-height:0;padding:0;overflow:hidden}
@@ -1038,3 +1038,7 @@ dialog:has(#newChatGroup){width:min(440px,95vw)}
 .table-wrap .work-row-actions.work-row-actions{display:flex;flex-wrap:wrap;gap:7px}
 .table-wrap .work-row-actions.work-row-actions button{width:auto;min-width:8.5rem}
 .table-wrap .work-row-actions.work-row-actions .delete-work{min-width:4.8rem}
+
+.file-total{color:var(--muted);font-weight:600}
+.file-total.over{color:#b33342}
+[data-theme="dark"] .file-total.over{color:#ffb3bc}

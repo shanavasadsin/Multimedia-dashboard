@@ -1,4 +1,4 @@
-import {createCipheriv,createDecipheriv,randomBytes,hkdfSync} from 'node:crypto';
+import {createCipheriv,createDecipheriv,randomBytes,randomUUID,hkdfSync} from 'node:crypto';
 const base='https://www.googleapis.com/drive/v3/';
 const doc=db=>db.doc('workspaces/main/private/googleDrive');
 const key=c=>hkdfSync('sha256',c.AUTH_SECRET,'hub','drive-refresh-v1',32);
@@ -36,6 +36,9 @@ export async function connectDrive(config,db,tokens,user){
  if(old)await ref.update(data);else await ref.create(data);
 }
 let cache;
+export const DIRECT_MAX=500*1024*1024;
+const userError=(message,status=400)=>Object.assign(Error(message),{userMessage:message,status});
+const validUpload=id=>typeof id==='string'&&/^[0-9a-f-]{36}$/.test(id);
 export async function driveBucket(config,db){
  const ref=doc(db),account=(await ref.get()).data();
  if(!account)return null;
@@ -62,7 +65,67 @@ export async function driveBucket(config,db){
   const {storageQuota:q}=await (await call('about?fields=storageQuota')).json();
   return {used:Number(q.usage||0),limit:Number(q.limit)||null};
  }
+ const uploads=ref.collection('uploads');
+ async function owned(id,sub){
+  const data=validUpload(id)&&(await uploads.doc(id).get()).data();
+  if(!data||data.sub!==sub)throw userError('Upload expired. Please select the files again.');
+  return data;
+ }
+ // Uploads finished but never submitted would otherwise stay in Drive unseen.
+ async function clearAbandoned(){
+  const old=await uploads.where('created','<',Date.now()-86400000).limit(5).get();
+  for(const item of old.docs){
+   if(!item.data().adopted)try{await call('files/'+encodeURIComponent(item.data().id),{method:'DELETE'})}catch(e){if(e.status!==404)throw e}
+   await item.ref.delete();
+  }
+ }
  return {usage,email:account.email,
+ // Large files go from the browser straight to Drive. The browser only gets a
+ // one-file upload address; the Drive file id and sign-in stay on the server.
+ async begin({name,size,sub,origin}){
+  if(!Number.isInteger(size)||size<1||size>DIRECT_MAX)throw userError('Maximum 500 MB per file.',413);
+  await clearAbandoned().catch(()=>{});
+  const {used,limit}=await usage();
+  if(limit&&used+size>limit)throw Object.assign(Error('Storage full'),{storageFull:true});
+  const id=(await (await call('files/generateIds?count=1&space=drive')).json()).ids?.[0];
+  if(!id)throw Error('Missing Drive file');
+  const uploadId=randomUUID(),filename=String(name||'design-file').slice(0,200);
+  const res=await call('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id',{method:'POST',headers:{
+   'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':'application/octet-stream','X-Upload-Content-Length':String(size),Origin:origin
+  },body:JSON.stringify({id,parents:[account.folder],name:'submission-'+uploadId+'-'+filename})});
+  const url=res.headers.get('location');
+  if(!url)throw Error('Missing Drive upload address');
+  await uploads.doc(uploadId).create({id,url,size,sub,name:filename,created:Date.now()});
+  return {uploadId,url};
+ },
+ async progress(uploadId,sub){
+  const {url,size}=await owned(uploadId,sub);
+  const res=await fetch(url,{method:'PUT',redirect:'manual',headers:{'Content-Range':'bytes */'+size}});
+  if(res.ok)return {offset:size};
+  if(res.status!==308)throw userError('Upload expired. Please select the files again.');
+  const sent=/-(\d+)$/.exec(res.headers.get('range')||'');
+  return {offset:sent?Number(sent[1])+1:0};
+ },
+ async claim(items,sub){
+  if(!Array.isArray(items)||!items.length||items.length>12||new Set(items.map(x=>x?.uploadId)).size!==items.length)throw userError('Invalid upload.');
+  return Promise.all(items.map(async item=>{
+   const data=await owned(item?.uploadId,sub);
+   if(data.adopted)throw userError('These files were already submitted. Please refresh.',409);
+   const saved=await call('files/'+encodeURIComponent(data.id)+'?fields=size').then(r=>r.json()).catch(e=>{if(e.status===404)return {};throw e});
+   if(Number(saved.size)!==data.size)throw userError('Upload incomplete. Please retry.');
+   return {direct:item.uploadId,name:data.name,type:String(item.type||'').slice(0,100),size:data.size};
+  }));
+ },
+ async adopt(name,uploadId){
+  const upload=uploads.doc(uploadId),data=(await upload.get()).data();
+  await upload.update({adopted:name});
+  await file(name).create({id:data.id,name,created:Date.now()});
+ },
+ async release(name,uploadId){
+  await file(name).delete();
+  await uploads.doc(uploadId).update({adopted:null});
+ },
+ async finish(ids){await Promise.allSettled(ids.map(id=>uploads.doc(id).delete()))},
  async put(name,body,options={}){
   const bytes=Buffer.from(await new Response(body).arrayBuffer());
   const {used,limit}=await usage();

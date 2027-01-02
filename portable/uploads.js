@@ -56,3 +56,34 @@ export async function restoreMultipart(req,env,identity,worker){
     return await worker.fetch(new Request(req.url,{method:'POST',headers,body:form}),env);
   }finally{await Promise.allSettled([...keys].map(k=>env.BUCKET.delete(k)));}
 }
+
+async function member(req,env,identity,worker){
+  if(!identity)return fail('Sign in first.',401);
+  if(req.headers.get('origin')!==new URL(req.url).origin)return fail('Invalid request origin.',403);
+  const check=await worker.fetch(new Request(new URL('/api/state',req.url),{headers:req.headers}),env);
+  if(!check.ok)return check;
+  await check.body?.cancel();
+}
+// Files above 20 MB: start or resume a browser-to-Drive upload.
+export async function directRoute(req,env,identity,worker){
+  if(req.method!=='POST')return fail('Method not allowed.',405);
+  const refused=await member(req,env,identity,worker);if(refused)return refused;
+  if(!env.BUCKET.begin)return fail('Files above 20 MB need connected Google Drive storage. Share a work link instead.',501);
+  const body=await req.json().catch(()=>({}));
+  try{
+    return Response.json(body.uploadId?await env.BUCKET.progress(body.uploadId,identity.sub):await env.BUCKET.begin({name:body.name,size:body.size,sub:identity.sub,origin:new URL(req.url).origin}),{headers:{'Cache-Control':'no-store'}});
+  }catch(e){if(e.userMessage)return fail(e.userMessage,e.status);throw e}
+}
+export async function submitDirect(req,env,identity,worker){
+  const refused=await member(req,env,identity,worker);if(refused)return refused;
+  if(!env.BUCKET.claim)return fail('Invalid upload.');
+  const body=await req.json().catch(()=>({}));
+  if(!['submit','editSubmission','studentOut'].includes(body.action?.kind))return fail('Invalid upload.');
+  let files;
+  try{files=await env.BUCKET.claim(body.uploads,identity.sub)}catch(e){if(e.userMessage)return fail(e.userMessage,e.status);throw e}
+  const headers=new Headers(req.headers);for(const h of ['content-length','x-hub-upload'])headers.delete(h);
+  const response=await worker.fetch(new Request(req.url,{method:'POST',headers,body:JSON.stringify(body.action)}),{...env,DIRECT_FILES:files});
+  // On failure the uploaded files are kept, so the browser can retry without sending them again.
+  if(response.ok)await env.BUCKET.finish(files.map(f=>f.direct));
+  return response;
+}

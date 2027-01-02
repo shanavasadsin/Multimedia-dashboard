@@ -4,7 +4,7 @@ import {firebaseEnv} from '../portable/firestore.js';
 import worker from '../dist/server/index.js';
 import {createEnv} from '../portable/storage.js';
 import {authRoute,authenticatedHeaders,session} from '../portable/auth.js';
-import {uploadRoute,restoreMultipart} from '../portable/uploads.js';
+import {uploadRoute,restoreMultipart,directRoute,submitDirect} from '../portable/uploads.js';
 const required=['APP_ORIGIN','AUTH_SECRET','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','DESIGN_HUB_OWNER_EMAIL'];
 const storageKeys=['R2_BUCKET','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY'];
 const linksOnlyCSS=`
@@ -63,8 +63,8 @@ export function makeHandler(config=process.env,envFactory=createEnv){
       }
       if(!storageEnabled){
         const path=url.pathname;
-        if(['/api/portable/chunk','/api/file','/api/chat/file'].includes(path) ||
-           req.headers.get('x-hub-upload')==='chunked')return storageUnavailable();
+        if(['/api/portable/chunk','/api/portable/direct','/api/file','/api/chat/file'].includes(path) ||
+           ['chunked','direct'].includes(req.headers.get('x-hub-upload')))return storageUnavailable();
         if(req.method==='POST' && ['/api/action','/api/chat'].includes(path) &&
            /^multipart\/form-data/i.test(req.headers.get('content-type')||'')){
           if(!identity)return Response.json({error:'Sign in first.'},{status:401});
@@ -82,6 +82,8 @@ export function makeHandler(config=process.env,envFactory=createEnv){
         }
       }
       if(url.pathname==='/api/portable/chunk')return await uploadRoute(req,env,identity,worker);
+      if(url.pathname==='/api/portable/direct')return await directRoute(req,env,identity,worker);
+      if(req.method==='POST'&&url.pathname==='/api/action'&&req.headers.get('x-hub-upload')==='direct')return await submitDirect(req,env,identity,worker);
       if(req.method==='POST'&&['/api/action','/api/chat'].includes(url.pathname)&&req.headers.get('x-hub-upload')==='chunked')return await restoreMultipart(req,env,identity,worker);
       return await worker.fetch(req,env);
     }catch(error){if(error.storageFull)return Response.json({error:full},{status:507});console.error('Portable hosting request failed:',error.name);return Response.json({error:'Workspace temporarily unavailable. Please retry.'},{status:500});}
