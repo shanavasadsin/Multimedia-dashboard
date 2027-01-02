@@ -227,10 +227,10 @@ const xrefAt=Number(pdfText.match(/startxref\n(\d+)/)[1]);assert.equal(pdfText.s
 const entries=pdfText.slice(xrefAt).split('\n').slice(3,14);entries.forEach((entry,i)=>assert.equal(pdfText.slice(Number(entry.slice(0,10)),Number(entry.slice(0,10))+String(i+1).length+6),(i+1)+' 0 obj'));
 assert.match(src,/Export Monthly Report/);assert.match(src,/id="reportEmployee"/);assert.match(src,/Preparing PDF/);
 {
- const list=[[1,'Poster','Completed'],[2,'','Pending'],[3,'Carousel','Completed'],[4,'Poster','Completed'],[5,'Thumbnail','Pending']].map(([id,workType,status])=>({id,emp:1,workType,status,title:'W',workDate:'2026-12-10'}));
+ const list=[[1,'Poster','Completed'],[2,'','Pending'],[3,'Carousel','Completed'],[4,'Poster','Completed'],[5,'Thumbnail','Pending'],[6,'Carousel','Completed',true]].map(([id,workType,status,ownConcept])=>({id,emp:1,workType,status,ownConcept,title:'W',workDate:'2026-12-10'}));
  const saved=pdfCtx.allDb;Object.assign(pdfCtx,{list,allDb:{targetMonths:[{emp:1,month:'2026-12',ownWorks:[4]}]}});
  const groups=JSON.parse(vm.runInContext('JSON.stringify(typeGroups(list,people()).map(([type,l])=>[type,l.map(t=>t.id)]))',pdfCtx));
- assert.deepEqual(groups,[['Poster',[1,2]],['Own Concept Poster',[4]],['Carousel',[3]],['Thumbnail',[5]]]);
+ assert.deepEqual(groups,[['Poster',[1,2]],['Own Concept Poster',[4,6]],['Carousel',[3]],['Thumbnail',[5]]]);
  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(typeGroups([],people()).map(x=>x[0]))',pdfCtx)),['Poster','Carousel'],'Thumbnail shows only when there is one');
  pdfCtx.allDb=saved;
  console.log('PASS: Report types are separate and add up to the total.');

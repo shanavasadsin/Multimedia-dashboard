@@ -651,7 +651,8 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  let second=await assign({});assert.equal(second.ownConcept,false);
  assert.deepEqual(done(ok(await act(email,'submit',{id:second.id,link,ownConcept:true},rev))),[0,2,0]);
  db=ok(await act(email,'editSubmission',{id:second.id,title:'W',link,ownConcept:false},rev));assert.deepEqual(done(db),[1,1,0]);
- let slides=await assign({workType:'Carousel',ownConcept:true});assert.equal(slides.ownConcept,false);
+ let cover=await assign({workType:'Thumbnail',ownConcept:true,special:true});assert.deepEqual([cover.ownConcept,cover.special],[false,false]);
+ assert.equal((await assign({workType:'Carousel',special:true})).special,true);
  let video=await assign({teamId:4,workType:'',ownConcept:true});assert.deepEqual(done(ok(await act(email,'submit',{id:video.id,link},rev))),[1,1,1]);
  // Ticking after the work was linked by hand must not leave the target needing an update.
  ok(await act(who,'configureTarget',{emp,month,unit:'works',goals:goals.map(g=>({...g,count:1}))},rev));
@@ -660,6 +661,21 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  db=ok(await act(email,'editSubmission',{id:second.id,title:'W',link,ownConcept:true},rev));assert.deepEqual([done(db),plan(db).invalid],[[2],0]);
  db=ok(await act(who,'configureTarget',{emp,month,unit:'works',goals:[{kind:'Poster',count:3}]},rev));assert.deepEqual(done(db),[2],'without an own concept target it counts as a poster');
  db=ok(await act(email,'extraWork',{title:'Mine',teamId:1,workDate:month+'-02',workType:'Poster',ownConcept:true},rev));assert.equal(last(db).ownConcept,true);
+ {
+  // An own concept carousel counts once, even when the plan counts every file.
+  const month='2027-06',get=db=>db.targetMonths.find(t=>t.emp===emp&&t.month===month).progress,counts=db=>get(db).counts.map(g=>g.done),goal=(unit,...kinds)=>act(who,'configureTarget',{emp,month,unit,goals:kinds.map(kind=>({kind,count:2}))},rev);
+  const png=n=>new File([Uint8Array.from([137,80,78,71,13,10,26,10,n])],n+'.png',{type:'image/png'});
+  ok(await goal('files','Poster','Own Concept Poster','Carousel'));
+  let slides=await assign({workType:'Carousel',workDate:month+'-01',ownConcept:true});assert.equal(slides.ownConcept,true);
+  db=ok(await act(email,'submit',{id:slides.id},rev,[png(1),png(2),png(3)]));assert.deepEqual(counts(db),[0,1,0]);
+  const files=last(db).submission.files.map(f=>f.fileId),entry=(fileId,kind)=>({workId:slides.id,fileId,kind});
+  assert.equal((await act(email,'saveTarget',{month,entries:files.map(f=>entry(f,'Own Concept Poster'))},rev)).status,400);
+  db=ok(await act(email,'saveTarget',{month,entries:[entry(files[0],'Own Concept Poster')]},rev));assert.deepEqual(counts(db),[0,1,0]);
+  db=ok(await act(email,'editSubmission',{id:slides.id,title:'W',link:'',ownConcept:false},rev));assert.equal(counts(db)[1],0);
+  db=ok(await act(email,'saveTarget',{month,entries:files.map(f=>entry(f,'Carousel'))},rev));assert.deepEqual(counts(db),[0,0,3]);
+  db=ok(await act(email,'editSubmission',{id:slides.id,title:'W',link:'',ownConcept:true},rev));assert.deepEqual([counts(db),get(db).invalid],[[0,1,0],0],'slides linked earlier move to own concept');
+  db=ok(await goal('files','Carousel'));assert.deepEqual(counts(db),[3],'without an own concept target it counts as a carousel');
+ }
  console.log('PASS: Own concept tick on assign, upload, edit and extra work, with automatic targets.');
 }
 
