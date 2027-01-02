@@ -1447,22 +1447,23 @@ function teamTargetCard(studio,items,title=''){
  }).join('');
  return '<section class="panel target-card team-target-card"><div class="target-head"><div><h3>'+esc(title||studio.name)+'</h3>'+(title?'<p class="sub">'+esc(monthTitle(targetMonth))+'</p>':'<span class="department-badges">'+studio.departments.map(d=>'<span class="department-badge '+d+'">'+deptName(d)+'</span>').join('')+'</span>')+'</div>'+(items.length?'<div class="target-percent">'+percent+'<small>%</small></div>':'')+'</div>'+(items.length?'<div class="target-meter" aria-label="'+percent+'% target achieved"><span style="width:'+percent+'%"></span></div><div class="target-counts">'+boxes+'</div><div class="target-foot"><span class="target-status '+(complete?'target-done':'')+'">'+(complete?'Achieved':'In progress')+'</span><span class="sub">'+done+' achieved / '+goal+' target</span></div>':'<p class="note">No targets added yet.</p>')+(!isEmployee()&&items.length||canEdit&&studio.id?'<div class="target-actions">'+(!isEmployee()&&items.length?'<button data-team-linked="'+studio.id+'">View linked works</button>':'')+(canEdit&&studio.id?'<button class="primary" data-team-target="" data-studio="'+studio.id+'">＋ Add target</button>':'')+'</div>':'')+'</section>';
 }
-// Posting: which finished works are already posted. Posters and carousels go from To post to Posted;
-// each video is one row with its own chain: Video, Thumbnail, Post.
+// Posting: each work is one row with its own chain. Videos go Video, Thumbnail, Post;
+// posters and carousels go straight to Post.
 let postingVideo=null,postingTeam='All';
 const isVideoWork=w=>deptOf(allDb.teams.find(t=>t.id===workTeam(w,allDb)))==='video';
 const isPosted=w=>w.status==='Completed'&&!!w.posting?.posted;
 function postingWorks(video){
- return allDb.tasks.filter(w=>!w.studentOut&&isVideoWork(w)===video&&(video||w.status==='Completed'&&w.workType!=='Thumbnail')&&String(assignmentDay(w)).slice(0,7)===targetMonth&&(postingTeam==='All'||allDb.teams.find(t=>t.id===workTeam(w,allDb))?.name===postingTeam)).sort((a,b)=>isPosted(a)-isPosted(b)||assignmentDay(b).localeCompare(assignmentDay(a))||b.id-a.id);
+ return allDb.tasks.filter(w=>!w.studentOut&&isVideoWork(w)===video&&(video||w.workType!=='Thumbnail')&&String(assignmentDay(w)).slice(0,7)===targetMonth&&(postingTeam==='All'||allDb.teams.find(t=>t.id===workTeam(w,allDb))?.name===postingTeam)).sort((a,b)=>isPosted(a)-isPosted(b)||(b.status==='Completed')-(a.status==='Completed')||assignmentDay(b).localeCompare(assignmentDay(a))||b.id-a.id);
 }
 const canPost=w=>!previewMode&&(isAdmin()||role.startsWith('lead:')&&ownStudio(workTeam(w,allDb)));
+// A carousel has one page for each uploaded file.
+const pageCount=w=>{const n=w.workType==='Carousel'?submissionFiles(w.submission).length:0;return n?n+(n===1?' page':' pages'):''};
 function postingParts(w){
  const f=submissionFiles(w.submission).find(previewable),p=w.posting||{},open=w.submission?'data-work-preview':'data-detail',name=esc(workLabel(w)),done=isPosted(w),edit=canPost(w);
  return {
   edit,thumb:f?'<button class="posting-thumb" '+open+'="'+w.id+'" aria-label="Open '+name+'"><img loading="lazy" alt="" src="'+esc(submissionUrl(w,f,true))+'"></button>':'',
   name:'<button class="textbutton posting-name" '+open+'="'+w.id+'">'+name+'</button>',
-  meta:'<small>'+esc([allDb.people.find(x=>x.id===w.emp)?.name,isVideoWork(w)?'':w.workType,fmt(assignmentDay(w))].filter(Boolean).join(' · '))+'</small>',
-  posted:done?'<small>Posted '+esc(fmt(p.posted.day))+' · '+esc(p.posted.by)+'</small>':'',
+  meta:'<small>'+esc([allDb.people.find(x=>x.id===w.emp)?.name,isVideoWork(w)?'':w.workType||'Poster',pageCount(w),fmt(assignmentDay(w))].filter(Boolean).join(' · '))+'</small>',
   link:done&&safeLink(p.posted.link)?'<a class="posting-link" href="'+esc(p.posted.link)+'" target="_blank" rel="noopener noreferrer" aria-label="View post: '+name+'">View post</a>':'',
   post:(ready,label)=>'<button type="button" class="posting-tick '+(done?'on':ready?'now':'')+'" data-post-work="'+w.id+'" '+(edit&&ready?'':'disabled')+' aria-label="'+(done?'Edit post details: ':'Mark as posted: ')+name+'">'+(done?'✓ Posted':label)+'</button>'
  };
@@ -1475,17 +1476,16 @@ function postDialog(id){
  const w=allDb.tasks.find(w=>w.id===Number(id));if(!w||!canPost(w)||w.status!=='Completed')return;
  showModal(modalHead('Post · '+workLabel(w))+postLinkForm(w));
 }
-function postingCard(w){const x=postingParts(w);return '<article class="posting-card">'+x.thumb+x.name+x.meta+'<div class="posting-ticks">'+x.post(true,'Mark posted')+x.link+'</div>'+x.posted+'</article>'}
 // The day in India of a saved time; plain dates stay as they are.
 const stepDay=at=>at.length>10?new Date(Date.parse(at)+19800000).toISOString().slice(0,10):at;
 function postingRow(w){
- const x=postingParts(w),p=w.posting||{},ready=w.status==='Completed',t=w.thumbnailWork,auto=t?.status==='Completed',thumb=auto||!!p.thumbnail,art=t&&allDb.tasks.find(a=>a.id===t.id&&a.submission),cover=art&&submissionFiles(art.submission).find(previewable),arrow='<span class="posting-arrow" aria-hidden="true">→</span>';
+ const x=postingParts(w),p=w.posting||{},ready=w.status==='Completed',video=isVideoWork(w),name=video?'Video':w.workType||'Poster',pages=pageCount(w),t=w.thumbnailWork,auto=t?.status==='Completed',thumb=auto||!!p.thumbnail,art=t&&allDb.tasks.find(a=>a.id===t.id&&a.submission),cover=art&&submissionFiles(art.submission).find(previewable),arrow='<span class="posting-arrow" aria-hidden="true">→</span>';
  const step=(tick,status,at,view,link='')=>'<div class="posting-step">'+tick+'<strong>'+status+'</strong><small>'+esc(at?fmt(stepDay(at)):'—')+'</small>'+(view?'<button type="button" class="posting-view" data-work-preview="'+view.id+'" aria-label="View '+esc(workLabel(view))+'">View</button>':'')+link+'</div>';
  return '<article class="posting-row"><div class="posting-row-work">'+(cover?'<button class="posting-thumb" data-work-preview="'+art.id+'" aria-label="View thumbnail: '+esc(workLabel(w))+'"><img loading="lazy" alt="" src="'+esc(submissionUrl(art,cover,true))+'"></button>':x.thumb||'<span class="posting-thumb">'+icons['All Works']+'</span>')+'<div>'+x.name+x.meta+(t?'<small>'+(auto?'Thumbnail by ':'Thumbnail assigned to ')+esc(t.name)+'</small>':'')+'</div></div><div class="posting-steps">'+[
-  step('<span class="posting-tick '+(ready?'on':'now')+'" title="Ticked when the video is submitted"><input type="checkbox" disabled '+(ready?'checked':'')+' aria-label="Video submitted"><span>Video</span></span>',ready?'Completed':'Assigned',ready?w.submission?.at:w.created,w.submission?w:null),
-  step('<button type="button" class="posting-tick '+(thumb?'on':t?'assigned':'now')+'" data-video-thumbnail="'+w.id+'" '+(x.edit?'':'disabled')+' aria-label="Select thumbnail for '+esc(workLabel(w))+'">'+(thumb?'✓ Thumbnail':t?'Thumbnail':'Select thumbnail')+'</button>',thumb?'Completed':t?'Assigned':'Not assigned',auto?t.at:thumb?p.thumbnail.day:t?.assigned,art),
-  step(x.post(ready&&(thumb||!!p.posted),'Post'),isPosted(w)?'Posted':'Not posted',isPosted(w)?p.posted.day:'',null,x.link)
- ].join(arrow)+'</div></article>';
+  step('<span class="posting-tick '+(ready?'on':'now')+'" title="Ticked when the work is submitted"><input type="checkbox" disabled '+(ready?'checked':'')+' aria-label="'+name+' submitted"><span>'+name+(pages?' · '+pages:'')+'</span></span>',ready?'Completed':'Assigned',ready?w.submission?.at:w.created,w.submission?w:null),
+  video&&step('<button type="button" class="posting-tick '+(thumb?'on':t?'assigned':'now')+'" data-video-thumbnail="'+w.id+'" '+(x.edit?'':'disabled')+' aria-label="Select thumbnail for '+esc(workLabel(w))+'">'+(thumb?'✓ Thumbnail':t?'Thumbnail':'Select thumbnail')+'</button>',thumb?'Completed':t?'Assigned':'Not assigned',auto?t.at:thumb?p.thumbnail.day:t?.assigned,art),
+  step(x.post(ready&&(!video||thumb||!!p.posted),'Post'),isPosted(w)?'Posted':'Not posted',isPosted(w)?p.posted.day:'',null,x.link)
+ ].filter(Boolean).join(arrow)+'</div></article>';
 }
 function videoThumbnailDialog(id){
  const video=allDb.tasks.find(w=>w.id===Number(id));if(!video||isEmployee()||previewMode)return;
@@ -1510,10 +1510,7 @@ function assignThumbnail(id){
 function renderPosting(){
  const video=postingVideo??activeDepartment==='video',works=postingWorks(video);
  const tab=(on,label)=>'<button data-posting-view="'+(on?'video':'design')+'" aria-pressed="'+(video===on)+'" class="'+(video===on?'primary':'')+'">'+label+'</button>';
- return pageHead('Posting','Tick each finished work once it is posted.',false)+'<div class="gallery-switches"><div class="report-tabs gallery-switch" role="group" aria-label="Work section">'+tab(false,'Poster &amp; Carousel')+tab(true,'Video')+'</div></div><div class="panel target-toolbar"><label class="field">Select month<input type="month" id="targetMonth" value="'+esc(targetMonth)+'"></label>'+(isEmployee()?'':'<label class="field">Team<select id="postingTeam">'+options([['All','All teams'],...[...new Set(allDb.teams.map(t=>t.name))].map(n=>[n,n])],postingTeam)+'</select></label>')+'<div><strong>'+works.filter(isPosted).length+' / '+works.length+'</strong><small>Posted</small></div></div>'+(video?'<div class="panel posting-rows">'+(works.map(postingRow).join('')||'<div class="empty">No videos in '+esc(monthTitle(targetMonth))+'.</div>')+'</div>':'<div class="posting-board">'+[['To post',false],['Posted',true]].map(([label,done])=>{
-  const items=works.filter(w=>isPosted(w)===done);
-  return '<section class="posting-column"><h2><span>'+label+'</span><b>'+items.length+'</b></h2><div class="posting-list">'+(items.map(postingCard).join('')||'<p class="note">No works here.</p>')+'</div></section>';
- }).join('')+'</div>');
+ return pageHead('Posting','Tick each finished work once it is posted.',false)+'<div class="gallery-switches"><div class="report-tabs gallery-switch" role="group" aria-label="Work section">'+tab(false,'Poster &amp; Carousel')+tab(true,'Video')+'</div></div><div class="panel target-toolbar"><label class="field">Select month<input type="month" id="targetMonth" value="'+esc(targetMonth)+'"></label>'+(isEmployee()?'':'<label class="field">Team<select id="postingTeam">'+options([['All','All teams'],...[...new Set(allDb.teams.map(t=>t.name))].map(n=>[n,n])],postingTeam)+'</select></label>')+'<div><strong>'+works.filter(isPosted).length+' / '+works.length+'</strong><small>Posted</small></div></div>'+'<div class="panel posting-rows">'+(works.map(postingRow).join('')||'<div class="empty">No '+(video?'videos':'posters or carousels')+' in '+esc(monthTitle(targetMonth))+'.</div>')+'</div>';
 }
 // This month's targets on the team's own page.
 function teamTargetSection(name){
