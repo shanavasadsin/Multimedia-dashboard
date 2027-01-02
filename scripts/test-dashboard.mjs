@@ -282,7 +282,7 @@ let editThumbs=vm.runInContext('galleryEditFiles(task(1))',ctx);
 assert.equal((editThumbs.match(/<img /g)||[]).length,2);assert.equal((editThumbs.match(/data-file-remove/g)||[]).length,2);assert.equal((editThumbs.match(/data-file-yes=/g)||[]).length,2);assert.equal((editThumbs.match(/data-file-no/g)||[]).length,2);assert(!editThumbs.includes('checkbox'));assert.match(editThumbs,/file-remove-confirm" hidden/);
 assert.match(extract('async function removeGalleryFile(', 'function editGallerySubmission('),/apiAction\('removeSubmissionFile'/);
 console.log('PASS: Edit submission uses image thumbnails and explicit Yes/No confirmation for each individual file.');
-const galleryFilterCtx=vm.createContext({galleryMode:'work',galleryEmployee:'All',galleryTeam:'All',galleryQuery:'',galleryDate:'',assignmentDay:t=>t.workDate||t.submission?.at,people:()=>[{id:1,name:'Sainul Abid',team:1},{id:2,name:'Dijil Das',team:2}],person:id=>({team:id}),works:()=>[{id:1,emp:1,status:'Completed',title:'Poster',submission:{at:'2026-12-23'}},{id:2,emp:2,status:'Pending',title:'Carousel',submission:{at:'2026-12-22'}},{id:3,emp:1,title:'Unsubmitted'}]});
+const galleryFilterCtx=vm.createContext({galleryMode:'work',galleryType:'All',galleryEmployee:'All',galleryTeam:'All',galleryQuery:'',galleryDate:'',assignmentDay:t=>t.workDate||t.submission?.at,people:()=>[{id:1,name:'Sainul Abid',team:1},{id:2,name:'Dijil Das',team:2}],person:id=>({team:id}),works:()=>[{id:1,emp:1,status:'Completed',title:'Poster',submission:{at:'2026-12-23'}},{id:2,emp:2,status:'Pending',title:'Carousel',submission:{at:'2026-12-22'}},{id:3,emp:1,title:'Unsubmitted'}]});
 galleryFilterCtx.activeDepartment='design';vm.runInContext(extract('const deptOf=', 'function setPreview('),galleryFilterCtx);
 vm.runInContext(extract('function galleryEmployeeChoices(', 'function mayManageSubmission('),galleryFilterCtx);
 assert.equal(vm.runInContext('galleryItems().length',galleryFilterCtx),2);
@@ -304,7 +304,11 @@ galleryFilterCtx.isEmployee=()=>false;let leaderGalleryFilters=vm.runInContext('
  assert.equal(vm.runInContext('galleryEmployeeChoices().map(p=>p.id).join()',galleryFilterCtx),'1');
  assert.match(vm.runInContext('galleryFilters()',galleryFilterCtx),/All mentors/);
  Object.assign(galleryFilterCtx,{galleryMode:'work',works:all});
- console.log('PASS: Gallery switches between works and students out.');
+ const typed=[{id:1,workType:'Poster',teamId:1},{id:2,workType:'Carousel',teamId:1},{id:3,workType:'',teamId:1},{id:4,workType:'',teamId:9}].map(t=>({...t,emp:1,title:'W',submission:{at:'2026-12-2'+(9-t.id)}}));
+ const baseTeam=galleryFilterCtx.team;Object.assign(galleryFilterCtx,{works:()=>typed,team:id=>({id,department:id===9?'video':'design'})});
+ for(const [type,expected] of [['All','1,2,3,4'],['Poster','1,3'],['Carousel','2']]){galleryFilterCtx.galleryType=type;assert.equal(ids(),expected)}
+ Object.assign(galleryFilterCtx,{galleryType:'All',works:all,team:baseTeam});
+ console.log('PASS: Gallery switches between works and students out, and filters posters and carousels.');
 }
 console.log('PASS: Employee gallery only search and date, management retains employee/team selectors, date combines with filters.');
 assert(!src.includes('All submissions'));
