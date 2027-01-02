@@ -45,7 +45,7 @@ const admin=m=>m.role==='admin',employee=m=>m.role.startsWith('emp:'),manager=m=
 // Write scope and employee impersonation stay restricted to the assigned team.
 const seesPerson=(m,p)=>p&&(admin(m)||personTeams(p).some(id=>m.studioIds?.includes(id))||m.emp===p.id);
 const seesWork=(db,m,w)=>w&&(admin(m)||m.emp===w.emp||m.studioIds?.includes(workTeam(db,w)));
-function visible(db,m,revision){let people=db.people.filter(p=>manager(m)||seesPerson(m,p)).map(p=>admin(m)?p:(({email,...rest})=>rest)(p));let teams=db.teams.filter(t=>manager(m)||m.team===t.id||employee(m)&&personTeams(pBy(db,m.emp)).includes(t.id)).map(t=>admin(m)?t:(({email,...rest})=>rest)(t));return {...(admin(m)?{heads:m.heads}:{}),db:{...(manager(m)?{sheets:db.sheets||{},dailyNotes:db.dailyNotes||{}}:{}),teams,people,tasks:db.tasks.filter(w=>manager(m)||seesWork(db,m,w)),resources:db.resources,...visibleTargets(db,m)},role:m.role,name:m.name,email:m.email,revision}}
+function visible(db,m,revision){let people=db.people.filter(p=>manager(m)||seesPerson(m,p)).map(p=>admin(m)?p:(({email,...rest})=>rest)(p));let teams=db.teams.filter(t=>manager(m)||m.team===t.id||employee(m)&&personTeams(pBy(db,m.emp)).includes(t.id)).map(t=>admin(m)?t:(({email,...rest})=>rest)(t));return {...(admin(m)?{heads:m.heads}:{}),db:{...(manager(m)?{sheets:db.sheets||{},dailyNotes:db.dailyNotes||{}}:{}),teams,people,tasks:db.tasks.filter(w=>manager(m)||seesWork(db,m,w)),resources:db.resources,teamTargets:visibleTeamTargets(db,m),...visibleTargets(db,m)},role:m.role,name:m.name,email:m.email,revision}}
 const record=(w,text)=>w.history.push({text,at:iso()});
 function expectedEmail(db,email,env,skipKind,skipId){let e=lower(email);if(!e)return '';if(!EMAIL.test(e))err(400,'Enter a valid login email.');if(adminEmails(env,db).includes(e))err(400,'The Team Leader email is already in use.');if(db.people.some(x=>!(skipKind==='person'&&x.id===skipId)&&lower(x.email)===e)||db.teams.some(x=>!(skipKind==='team'&&x.id===skipId)&&lower(x.email)===e))err(400,'That login email is already assigned.');return e}
 // Files the hosting layer has already verified in storage (sent there directly by the browser).
@@ -131,6 +131,38 @@ function saveTargetEntries(db,m,x,submit){
  if(submit){if(!targetProgress(db,plan).proofComplete)err(400,'Complete and upload works for every target category before submitting.');let auto=[...posterAutomaticUnits(db,plan).entries,...markedUnits(db,plan)];for(let e of auto)if(!used.has(e.workId+'|'+e.fileId))plan.entries.push(e);plan.submittedAt=iso()}
  db.targetMonths=db.targetMonths.filter(t=>!(t.emp===emp&&t.month===month));db.targetMonths.push(plan)
 }
+// Team targets are typed in by hand: a name, a number to reach and how much is done. Team 0 means every team.
+const ownsTeamTarget=(m,teamId)=>admin(m)||manager(m)&&!!m.studioIds?.includes(teamId);
+function visibleTeamTargets(db,m){
+ const own=employee(m)?personTeams(pBy(db,m.emp)).map(id=>tBy(db,id)).filter(Boolean).map(t=>studioKey(db,t)):null;
+ return (db.teamTargets||[]).filter(t=>!own||!t.teamId||own.includes(t.teamId)).map(t=>({...t,team:tBy(db,t.teamId)?.name||'',canEdit:ownsTeamTarget(m,t.teamId)}));
+}
+function changeTeamTarget(db,m,kind,x){
+ if(!manager(m))err(403,'Only the Team Leader or team incharge can change team targets.');
+ const list=db.teamTargets??=[],count=(v,min)=>{const n=Number(v);if(!Number.isSafeInteger(n)||n<min||n>1000000)err(400,'Enter a valid number.');return n};
+ if(kind==='teamTargetCopy'){
+  if(!validMonth(x.month)||!validMonth(x.from)||x.from>=x.month)err(400,'Choose a valid month.');
+  if(list.some(t=>t.month===x.month&&ownsTeamTarget(m,t.teamId)))err(400,'This month already has team targets.');
+  const items=list.filter(t=>t.month===x.from&&ownsTeamTarget(m,t.teamId));
+  if(!items.length)err(400,'No team targets to copy.');
+  for(const t of items)list.push({...t,id:nextTeamTarget(db),month:x.month,done:0});
+  return;
+ }
+ const old=x.id?list.find(t=>t.id===Number(x.id)):null;
+ if(x.id&&!old)err(404,'Team target not found.');
+ if(old&&!ownsTeamTarget(m,old.teamId))err(403,'You can only change your own team target.');
+ if(kind==='teamTargetDelete'){if(!old)err(400,'Choose a team target.');db.teamTargets=list.filter(t=>t!==old);return}
+ if(kind==='teamTargetDone'){if(!old)err(400,'Choose a team target.');old.done=count(x.done,0);return}
+ if(kind!=='teamTarget')err(400,'Invalid action.');
+ const team=Number(x.teamId)?tBy(db,Number(x.teamId)):null,teamId=team?studioKey(db,team):0,name=trim(x.name,120);
+ if(Number(x.teamId)&&!team||!ownsTeamTarget(m,teamId))err(403,'Choose your own team.');
+ if(!name)err(400,'Enter the team target.');
+ if(!old&&!validMonth(x.month))err(400,'Choose a valid month.');
+ if(!old&&list.filter(t=>t.month===x.month).length>=100)err(400,'Maximum 100 team targets per month.');
+ const data={teamId,name,count:count(x.count,1),done:count(x.done??0,0)};
+ if(old)Object.assign(old,data);else list.push({id:nextTeamTarget(db),month:x.month,...data});
+}
+function nextTeamTarget(db){return Math.max(0,...db.teamTargets.map(t=>t.id))+1}
 function studioKey(db,team){return Math.min(...db.teams.filter(t=>t.name===team.name).map(t=>t.id))}
 function saveTeamSheet(db,m,x){
  const group=tBy(db,Number(x.teamId));
@@ -253,6 +285,7 @@ async function action(env,db,m,kind,x,file,created,remove){
   if(x.note.trim())db.dailyNotes[key]=x.note.trim();else delete db.dailyNotes[key];
   return;
  }
+ if(kind.startsWith('teamTarget'))return changeTeamTarget(db,m,kind,x);
  if(kind==='saveStudioSheet')return saveTeamSheet(db,m,x);
  let w=x.id?wBy(db,x.id):null;
  if(['seen','status','submit','approve','changes','delete','editSubmission','deleteSubmission','removeSubmissionFile'].includes(kind)&&!seesWork(db,m,w))err(404,'Work not found.');

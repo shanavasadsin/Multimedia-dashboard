@@ -687,3 +687,24 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  delete env.DB.chatRead;
  console.log('PASS: New works clear when viewed or submitted, and chat read positions are shared safely.');
 }
+
+{
+ // Team targets are typed by hand; incharges change only their own team, members only see them.
+ let rev=(await api(who)).data.revision;const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.data.error));rev=r.data.revision;return r.data.db},month='2027-07';
+ const leadId=Number((await api(lead)).data.role.slice(5)),state=(await api(who)).data.db,mine=state.teams.find(t=>t.id===leadId),other=state.teams.find(t=>t.name!==mine.name);
+ const add=(user,x)=>act(user,'teamTarget',{month,name:'Reels',teamId:0,count:10,...x},rev);
+ let db=ok(await add(who,{}));const all=db.teamTargets.at(-1);assert.deepEqual([all.name,all.teamId,all.count,all.done,all.canEdit],['Reels',0,10,0,true]);
+ for(const bad of [{name:' '},{count:0},{count:1.5},{done:-1},{month:'2027-13'}])assert.equal((await add(who,bad)).status,400);
+ assert.equal((await add(a,{})).status,403);assert.equal((await add(lead,{})).status,403);assert.equal((await add(lead,{teamId:other.id})).status,403);
+ db=ok(await add(lead,{name:'Showcase',teamId:leadId,done:1}));const own=db.teamTargets.at(-1);assert.equal(own.team,mine.name);assert.equal(db.teamTargets.find(t=>t.id===all.id).canEdit,false);
+ db=ok(await add(who,{name:'Hidden',teamId:other.id}));const hidden=db.teamTargets.at(-1);
+ ok(await act(lead,'teamTargetDone',{id:own.id,done:4},rev));
+ for(const kind of ['teamTargetDone','teamTargetDelete']){assert.equal((await act(lead,kind,{id:hidden.id,done:1},rev)).status,403);assert.equal((await act(a,kind,{id:own.id,done:1},rev)).status,403)}
+ const member=state.people.find(p=>p.email&&[p.team,...(p.teamIds||[])].every(id=>state.teams.find(t=>t.id===id)?.name===mine.name));
+ const seen=(await api(member.email)).data.db.teamTargets.filter(t=>t.month===month);assert.deepEqual(seen.map(t=>[t.name,t.done,t.canEdit]),[['Reels',0,false],['Showcase',4,false]]);
+ ok(await act(who,'teamTarget',{id:own.id,name:'Showcase 2',teamId:leadId,count:5,done:5},rev));
+ db=ok(await act(who,'teamTargetCopy',{month:'2027-08',from:month},rev));assert.deepEqual(db.teamTargets.filter(t=>t.month==='2027-08').map(t=>[t.name,t.done]),[['Reels',0],['Showcase 2',0],['Hidden',0]]);
+ assert.equal((await act(who,'teamTargetCopy',{month:'2027-08',from:month},rev)).status,400);
+ db=ok(await act(who,'teamTargetDelete',{id:hidden.id},rev));assert(!db.teamTargets.some(t=>t.id===hidden.id));assert.equal(new Set(db.teamTargets.map(t=>t.id)).size,db.teamTargets.length);
+ console.log('PASS: Team targets are added, updated, copied and protected by team.');
+}

@@ -1078,3 +1078,14 @@ button.type-card{text-align:left;color:var(--ink);white-space:normal;cursor:poin
 button.type-card:hover{border-color:var(--accent)}
 .overview-thumb{width:52px;height:52px;padding:0;flex:none;border-radius:10px;overflow:hidden;display:grid;place-items:center;color:var(--muted)}
 .overview-thumb img{width:100%;height:100%;object-fit:cover}
+
+.team-targets{margin-top:20px}
+.team-targets .section-title{margin:0 0 6px}
+.team-target{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px 18px;align-items:center;padding:16px 0;border-top:1px solid var(--line)}
+.team-target-name{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0;overflow-wrap:anywhere}
+.team-target-count{display:flex;align-items:center;gap:10px}
+.team-target-count b{min-width:72px;text-align:center;font-size:18px;font-variant-numeric:tabular-nums}
+.team-target-count button{width:40px;height:40px;padding:0;font-size:18px}
+.team-target-actions{display:flex;gap:8px;grid-row:1;grid-column:3}
+.team-target .target-meter{grid-column:1/-1;margin:0}
+@media(max-width:720px){.team-target{grid-template-columns:minmax(0,1fr) auto}.team-target-name{grid-column:1/-1}.team-target-actions{grid-row:auto;grid-column:2}.team-target-actions button{padding:10px 12px}.team-target .target-meter{order:1}}
