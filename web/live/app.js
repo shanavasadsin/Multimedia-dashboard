@@ -760,7 +760,7 @@ function workCategory(t){
 // Each work falls in exactly one type, so the types add up to Total works.
 function typeGroups(ts,scope){
  const depts=new Set(scope.flatMap(p=>personTeams(p).map(id=>team(id)).filter(Boolean).map(deptOf)));
- const usual=[...(depts.has('design')?['Poster','Carousel','Thumbnail']:[]),...(depts.has('video')?['Video']:[])];
+ const usual=[...(depts.has('design')?['Poster','Carousel']:[]),...(depts.has('video')?['Video']:[])];
  return ['Poster','Own Concept Poster','Carousel','Thumbnail','Video','Own Concept Video'].map(type=>[type,ts.filter(t=>workCategory(t)===type)]).filter(([type,list])=>list.length||usual.includes(type));
 }
 function typeCards(ts,scope,outs){
@@ -1631,7 +1631,7 @@ async function makeMonthlyReport(groups,month,onProgress=()=>{}){
   text('Work overview',M,y,34,true);y+=56;
   const types=typeGroups(works,[person(group.emp)].filter(Boolean)),ownWork=types.filter(([name])=>name.startsWith('Own Concept')).flatMap(([,list])=>list);
   const cards=daily?[['Total works',stat(works),'#ded6f3'],['Pending',stat(works,'Pending'),'#f9dfc0'],['Completed',stat(works,'Completed'),'#bce7d8'],['Extra work',stat(works.filter(t=>t.extra)),'#eed4d8']]:
-   [['Total works',stat(works),'#ded6f3'],['Own concept',stat(ownWork),'#f9dfc0'],...types.filter(([name,list])=>!name.startsWith('Own Concept')&&(list.length||name!=='Thumbnail')).map(([name,list])=>[name,stat(list),({Poster:'#bce7d8',Carousel:'#eed4d8',Thumbnail:'#f3e6b8'})[name]||'#dfe7d2']),...(group.mentor||students.length?[['Students out',studentOutTotal(students),'#cfe3f8']]:[])];
+   [['Total works',stat(works),'#ded6f3'],['Own concept',stat(ownWork),'#f9dfc0'],...types.filter(([name])=>!name.startsWith('Own Concept')).map(([name,list])=>[name,stat(list),({Poster:'#bce7d8',Carousel:'#eed4d8',Thumbnail:'#f3e6b8'})[name]||'#dfe7d2']),...(group.mentor||students.length?[['Students out',studentOutTotal(students),'#cfe3f8']]:[])];
   const gapX=cards.length>5?12:18,cw=(W-2*M-(cards.length-1)*gapX)/cards.length,pad=cards.length>5?12:18,size=cards.length>6?15:cards.length>5?19:21;
   cards.forEach(([label,count,color],i)=>{let x=M+i*(cw+gapX);rect(x,y,cw,134,color);text(label,x+pad,y+20,size,true);text(count,x+pad,y+57,47,true)});y+=daily?152:186;
   if(daily&&types.length){

@@ -229,7 +229,7 @@ assert.match(src,/Export Monthly Report/);assert.match(src,/id="reportEmployee"/
  const saved=pdfCtx.allDb;Object.assign(pdfCtx,{list,allDb:{targetMonths:[{emp:1,month:'2026-12',ownWorks:[4]}]}});
  const groups=JSON.parse(vm.runInContext('JSON.stringify(typeGroups(list,people()).map(([type,l])=>[type,l.map(t=>t.id)]))',pdfCtx));
  assert.deepEqual(groups,[['Poster',[1,2]],['Own Concept Poster',[4]],['Carousel',[3]],['Thumbnail',[5]]]);
- assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(typeGroups([],people()).map(x=>x[0]))',pdfCtx)),['Poster','Carousel','Thumbnail']);
+ assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(typeGroups([],people()).map(x=>x[0]))',pdfCtx)),['Poster','Carousel'],'Thumbnail shows only when there is one');
  pdfCtx.allDb=saved;
  console.log('PASS: Report types are separate and add up to the total.');
 }
