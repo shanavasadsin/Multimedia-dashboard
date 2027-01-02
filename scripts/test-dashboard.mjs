@@ -210,7 +210,7 @@ assert(src.includes("+(isEmployee()?extraWorkSection():'')"));
 console.log('PASS: Compact Extra Work button at top of employee dashboard and My Works, self-only add form in both departments and labelled work rows.');
 const pdfCtx=vm.createContext({TextEncoder,Blob,Uint8Array,reportStudentOuts:()=>[],reportEmployeeId:'All',isEmployee:()=>false,people:()=>[{id:1,name:'Employee One',team:1},{id:2,name:'Employee Two',team:1}],team:()=>({name:'Studio'}),reportWorks:()=>[{id:1,emp:1,title:'Poster',workDate:'2026-12-22',status:'Completed',workType:'Poster'}],assignmentDay:t=>t.workDate,stat:(ts,s)=>ts.filter(t=>t.status===s).length,fmt:d=>d,submittedPreviewKind:()=>'',document:{createElement:()=>({getContext:()=>({fillRect(){},fillText(){},measureText:s=>({width:s.length*14})}),toBlob:cb=>cb(new Blob([new Uint8Array([255,216,255,217])],{type:'image/jpeg'}))})}});
 pdfCtx.allDb={targetMonths:[{emp:1,month:'2026-12',progress:{goal:11,done:2}}]};vm.runInContext(extract('function targetPersonPlan(', 'function targetMeter('),pdfCtx);pdfCtx.activeDepartment='design';vm.runInContext(extract('const deptOf=', 'function setPreview('),pdfCtx);
-vm.runInContext(extract('function submissionFiles(', 'function filePreview(')+extract('function batchLabel(', 'function galleryItems(')+extract('function workCategory(', 'function reportTypes(')+extract('function monthlyReportGroups(', 'function csv('),pdfCtx);
+vm.runInContext(extract('function submissionFiles(', 'function filePreview(')+extract('function batchLabel(', 'function galleryItems(')+extract('function workCategory(', 'function typeCards(')+extract('function monthlyReportGroups(', 'function csv('),pdfCtx);
 pdfCtx.person=id=>pdfCtx.people().find(p=>p.id===id);
 assert.equal(vm.runInContext('monthlyReportGroups().length',pdfCtx),2);
 pdfCtx.reportEmployeeId='1';assert.equal(vm.runInContext('monthlyReportGroups()[0].items.length',pdfCtx),1);
@@ -235,7 +235,7 @@ assert.match(src,/Export Monthly Report/);assert.match(src,/id="reportEmployee"/
 }
 console.log('PASS: Monthly PDF employee scoping, summary and gallery page generation, PDF structure and byte offsets.');
 const employeeDetail=extract("}else if(page==='Members')", "}else if(page==='All Works'");
-assert.match(employeeDetail,/table\(pt,\{allowSubmit:true,showDate:true,showDelete:true\}\)/);
+assert.match(employeeDetail,/stats\(pt\)\+typeCards\(pt,\[p\]/);assert.match(employeeDetail,/table\(pt,\{allowSubmit:true,showDate:true,showDelete:true\}\)/);
 assert.match(vm.runInContext('table([{id:42,emp:1,title:"New design",status:"Pending"}],{allowSubmit:true})',ctx),/Submit work/);
 console.log('PASS: Individual employee Assigned works enables direct work submission.');
 pdfCtx.reportWorks=()=>[{id:1,emp:1,title:'Completed design',workDate:'2026-12-22',status:'Completed'}, {id:2,emp:1,title:'Pending design',workDate:'2026-12-22',status:'Pending'}];
