@@ -886,7 +886,7 @@ function refreshGallery(){let target=$('#galleryResults');if(!target)return;clea
 // A website cannot fill in Instagram's post screen by itself. A phone can hand the files to the
 // Instagram app; a computer saves the files and opens Instagram, where they are chosen.
 let instagramReady=null;
-function instagramFiles(t){return submissionFiles(t.submission).filter(f=>f.fileId&&(['image/jpeg','image/png','image/webp'].includes(f.type)||['video/mp4','video/quicktime'].includes(f.type)))}
+function instagramFiles(t){return t.studentOut?[]:submissionFiles(t.submission).filter(f=>f.fileId&&(['image/jpeg','image/png','image/webp'].includes(f.type)||['video/mp4','video/quicktime'].includes(f.type)))}
 const canShareFiles=()=>(/Android|iPhone|iPad/i.test(navigator.userAgent)||/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)&&!!navigator.canShare;
 async function postOnInstagram(id){
  const t=task(id);if(!allowed(t)||!t.submission)return;const files=instagramFiles(t);if(!files.length)return;

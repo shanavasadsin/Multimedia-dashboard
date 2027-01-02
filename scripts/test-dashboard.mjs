@@ -302,6 +302,7 @@ console.log('PASS: Own-work gallery controls and separate original file download
  const shared=['share','1.png image/png','2.jpg image/jpeg'];
  assert.deepEqual((await run('iPhone',true)).log,[shared]);
  const late=await run('Android',false);assert.deepEqual([late.log,late.button.disabled],[[],false]);await vm.runInContext('shareToInstagram()',late.c);assert.deepEqual(late.log,[shared]);
+ assert.equal(vm.runInContext("instagramFiles({...task(1),studentOut:true}).length",late.c),0,'student outs have no Instagram button');
  console.log('PASS: Instagram posting shares files on phones and downloads them on computers.');
 }
 let editThumbs=vm.runInContext('galleryEditFiles(task(1))',ctx);
