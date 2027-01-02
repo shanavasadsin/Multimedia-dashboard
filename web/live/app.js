@@ -1520,9 +1520,10 @@ function detail(id){let t=task(id);if(!allowed(t))return;showModal(modalHead(t.t
 function editPerson(id){if(!isAdmin())return;let p=person(id);showModal(modalHead(p?'Edit member':'Add member')+'<form id="personForm" data-id="'+(p?.id||'')+'"><div class="form-grid"><label class="field full">Member name<input name="name" required maxlength="80" value="'+esc(p?.name)+'"></label><label class="field full">Google login email<input name="email" type="email" value="'+esc(p?.email)+'" placeholder="name@example.com"><small class="note">Invite this same email to the private Site after saving.</small></label><label class="field full">Member photo – Google Drive link<input name="photoLink" type="url" value="'+esc(p?.photoLink||'')+'" placeholder="https://drive.google.com/file/d/…/view"><small class="note">Paste the share link to this member’s photo or photo folder. Google Drive permissions still apply.</small></label>'+['design','video'].map(dept=>'<label class="field full">'+deptName(dept)+' team<select name="membership">'+options([['','Not a member'],...allDb.teams.filter(t=>deptOf(t)===dept).map(t=>[t.id,t.name])],personTeams(p).find(id=>allDb.teams.some(t=>t.id===id&&deptOf(t)===dept))||(!p&&activeDepartment===dept?allDb.teams.find(t=>deptOf(t)===dept)?.id:''))+'</select></label>').join('')+'<label class="check full mentor-check"><input type="checkbox" name="mentor" '+(p?.mentor?'checked':'')+'><span><strong>Mentor</strong><small>Adds a Student Out target and a Student Out upload in Work Gallery.</small></span></label></div><div class="actions"><button type="button" data-close>Cancel</button><button class="primary">Save member</button></div></form>')}
 function confirmAction(title,description,run,labels={no:'Cancel',yes:'Confirm'}){showModal(modalHead(title)+'<p>'+esc(description)+'</p><div class="actions"><button data-close autofocus>'+esc(labels.no)+'</button><button class="danger" id="confirmAction">'+esc(labels.yes)+'</button></div>');$('#confirmAction').onclick=()=>{modal.close();run()}}
 function confirmWorkDelete(id){let t=task(id);if(!canAssign(t)||previewMode||!allowed(t))return;confirmAction('Delete work?','Delete “'+t.title+'”? This permanently removes the work and its uploaded files from the workspace.',async()=>{if(await apiAction('delete',{id:t.id}))notify('Work deleted')},{no:'No',yes:'Yes'})}
+// The monthly PDF covers finished work only; the daily one also shows what is pending.
 function monthlyReportGroups(daily=false){
  let scope=people().filter(p=>daily||isEmployee()||reportEmployeeId==='All'||String(p.id)===reportEmployeeId),ts=reportWorks(),outs=daily?[]:reportStudentOuts();
- return scope.map(p=>({emp:p.id,name:p.name,teamName:membershipLabel(p),mentor:!!p.mentor,students:outs.filter(t=>t.emp===p.id).sort((a,b)=>String(assignmentDay(a)).localeCompare(String(assignmentDay(b)))||a.id-b.id),items:ts.filter(t=>t.emp===p.id).sort((a,b)=>String(assignmentDay(a)).localeCompare(String(assignmentDay(b)))||a.id-b.id)}));
+ return scope.map(p=>({emp:p.id,name:p.name,teamName:membershipLabel(p),mentor:!!p.mentor,students:outs.filter(t=>t.emp===p.id).sort((a,b)=>String(assignmentDay(a)).localeCompare(String(assignmentDay(b)))||a.id-b.id),items:ts.filter(t=>t.emp===p.id&&(daily||t.status==='Completed')).sort((a,b)=>String(assignmentDay(a)).localeCompare(String(assignmentDay(b)))||a.id-b.id)}));
 }
 function buildReportPdf(pages){
  const parts=[],offsets=[0],encoder=new TextEncoder();let offset=0;
@@ -1592,12 +1593,15 @@ async function makeMonthlyReport(groups,month,onProgress=()=>{}){
   const works=group.items,students=group.students||[];
   start('',true);
   text('Work overview',M,y,34,true);y+=56;
-  const cards=[['Total works',stat(works),'#ded6f3'],['Pending',stat(works,'Pending'),'#f9dfc0'],['Completed',stat(works,'Completed'),'#bce7d8'],['Extra work',stat(works.filter(t=>t.extra)),'#eed4d8']];
-  let cw=(W-2*M-(cards.length-1)*18)/cards.length;
-  cards.forEach(([label,count,color],i)=>{let x=M+i*(cw+18);rect(x,y,cw,134,color);text(label,x+18,y+20,21,true);text(count,x+18,y+57,47,true)});y+=152;
-  const types=[...typeGroups(works,[person(group.emp)].filter(Boolean)).map(([name,list])=>[name,stat(list)]),...(!daily&&(group.mentor||students.length)?[['Students out',studentOutTotal(students)]]:[])];
-  cw=(W-2*M-(types.length-1)*14)/types.length;
-  types.forEach(([name,count],i)=>{let x=M+i*(cw+14),own=name==='Students out';rect(x,y,cw,112,own?'#cfe3f8':'#efece6');const used=writeLines(lines(name,cw-24,18,true).slice(0,2),x+14,y+14,18,true,'#4d4943',22);text(count,x+14,y+14+Math.max(used,30)+4,34,true)});y+=types.length?158:34;
+  const types=typeGroups(works,[person(group.emp)].filter(Boolean)),ownWork=types.filter(([name])=>name.startsWith('Own Concept')).flatMap(([,list])=>list);
+  const cards=daily?[['Total works',stat(works),'#ded6f3'],['Pending',stat(works,'Pending'),'#f9dfc0'],['Completed',stat(works,'Completed'),'#bce7d8'],['Extra work',stat(works.filter(t=>t.extra)),'#eed4d8']]:
+   [['Total works',stat(works),'#ded6f3'],['Own concept',stat(ownWork),'#f9dfc0'],...types.filter(([name,list])=>!name.startsWith('Own Concept')&&(list.length||name!=='Thumbnail')).map(([name,list])=>[name,stat(list),({Poster:'#bce7d8',Carousel:'#eed4d8',Thumbnail:'#f3e6b8'})[name]||'#dfe7d2']),...(group.mentor||students.length?[['Students out',studentOutTotal(students),'#cfe3f8']]:[])];
+  const gapX=cards.length>5?12:18,cw=(W-2*M-(cards.length-1)*gapX)/cards.length,pad=cards.length>5?12:18,size=cards.length>6?15:cards.length>5?19:21;
+  cards.forEach(([label,count,color],i)=>{let x=M+i*(cw+gapX);rect(x,y,cw,134,color);text(label,x+pad,y+20,size,true);text(count,x+pad,y+57,47,true)});y+=daily?152:186;
+  if(daily&&types.length){
+   const tw=(W-2*M-(types.length-1)*14)/types.length;
+   types.forEach(([name,list],i)=>{let x=M+i*(tw+14);rect(x,y,tw,112,'#efece6');const used=writeLines(lines(name,tw-24,18,true).slice(0,2),x+14,y+14,18,true,'#4d4943',22);text(stat(list),x+14,y+14+Math.max(used,30)+4,34,true)});y+=158;
+  }
   if(!daily){
    const progress=targetNumbers(targetPersonPlan(group.emp,month));
    rect(M,y,W-2*M,88,'#ede9f8');
@@ -1611,7 +1615,7 @@ async function makeMonthlyReport(groups,month,onProgress=()=>{}){
   const parts=[{ts:works,name:'Work'},...(students.length?[{ts:students,name:'Students out'}]:[])];
   for(const {ts,name:part} of parts){
   if(ts===works){text('Work list',M,y,34,true);y+=60}else start(part+' list');
-  if(!ts.length){text(daily?'No works recorded for this date.':'No works recorded for this month.',M,y,27,false,'#625f5a');await save();continue}
+  if(!ts.length){text(daily?'No works recorded for this date.':'No completed works for this month.',M,y,27,false,'#625f5a');await save();continue}
   for(let i=0;i<ts.length;i++){
    let t=ts[i],name=lines((i+1)+'. '+(t.studentOut?batchLabel(t):t.title),760,27,true),meta=lines([fmt(assignmentDay(t)),type(t),t.studentOut?t.submission.notes:''].filter(Boolean).join('  ·  '),760,22);
    let h=Math.max(96,name.length*34+meta.length*28+34);

@@ -240,14 +240,14 @@ assert.match(vm.runInContext('table([{id:42,emp:1,title:"New design",status:"Pen
 console.log('PASS: Individual employee Assigned works enables direct work submission.');
 pdfCtx.reportWorks=()=>[{id:1,emp:1,title:'Completed design',workDate:'2026-12-22',status:'Completed'}, {id:2,emp:1,title:'Pending design',workDate:'2026-12-22',status:'Pending'}];
 pdfCtx.reportEmployeeId='1';
-assert.equal(vm.runInContext('monthlyReportGroups()[0].items.length',pdfCtx),2);
+assert.equal(vm.runInContext('monthlyReportGroups()[0].items.length',pdfCtx),1);assert.equal(vm.runInContext('monthlyReportGroups(true)[0].items.length',pdfCtx),2);
 const renderedPages=[];
 pdfCtx.document={createElement:()=>{const labels=[];renderedPages.push(labels);return {getContext:()=>({fillRect(){},fillText(s){labels.push(s)},measureText:s=>({width:s.length*14})}),toBlob:cb=>cb(new Blob([new Uint8Array([255,216,255,217])],{type:'image/jpeg'}))}}};
 await vm.runInContext("makeMonthlyReport(monthlyReportGroups(),'2026-12')",pdfCtx);
-assert.equal(renderedPages.length,2);assert(renderedPages[0].includes('Employee One'));assert(renderedPages[0].includes('Total works')&&renderedPages[0].includes('Pending')&&renderedPages[0].includes('Completed')&&renderedPages[0].includes('Extra work'));assert(renderedPages[1].includes('Work gallery'));
+assert.equal(renderedPages.length,2);assert(renderedPages[0].includes('Employee One'));assert(['Total works','Own concept','Poster','Carousel'].every(x=>renderedPages[0].includes(x)));assert(!renderedPages.flat().some(s=>s.includes('Pending')||s==='Extra work'));assert(renderedPages[1].includes('Work gallery'));
 assert(!renderedPages[1].some(s=>['MEDIA HUB','MONTHLY WORK REPORT','Employee One','December 2026'].some(h=>s.includes(h))));
-assert(renderedPages[0].some(s=>s.includes('Pending design')));assert(renderedPages[1].some(s=>s.includes('Pending design')));
-console.log('PASS: Monthly PDF lists all work statuses and renders the employee report header only on the first page.');
+assert(renderedPages[0].some(s=>s.includes('Completed design')));
+console.log('PASS: Monthly PDF lists completed works only and renders the employee report header only on the first page.');
 ctx.task=()=>({id:1,title:'Carousel set',submission:{files:[{fileId:'submission/a',name:'one.png',type:'image/png'},{fileId:'submission/b',name:'two.png',type:'image/png'}]}});
 assert.match(vm.runInContext('submissionActions(task(1))',ctx),/View all 2 files/);
 vm.runInContext('showSubmittedPreview(1)',ctx);assert.match(ctx.popup,/one.png/);assert.match(ctx.popup,/two.png/);assert.equal((ctx.popup.match(/<img /g)||[]).length,2);assert.match(ctx.popup,/data-slide="1" aria-label="Next"/);
