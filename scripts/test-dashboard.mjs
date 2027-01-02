@@ -239,7 +239,7 @@ assert(renderedPages[0].some(s=>s.includes('Pending design')));assert(renderedPa
 console.log('PASS: Monthly PDF lists all work statuses and renders the employee report header only on the first page.');
 ctx.task=()=>({id:1,title:'Carousel set',submission:{files:[{fileId:'submission/a',name:'one.png',type:'image/png'},{fileId:'submission/b',name:'two.png',type:'image/png'}]}});
 assert.match(vm.runInContext('submissionActions(task(1))',ctx),/View all 2 files/);
-vm.runInContext('showSubmittedPreview(1)',ctx);assert.match(ctx.popup,/one.png/);assert.match(ctx.popup,/two.png/);assert.equal((ctx.popup.match(/<img /g)||[]).length,2);
+vm.runInContext('showSubmittedPreview(1)',ctx);assert.match(ctx.popup,/one.png/);assert.match(ctx.popup,/two.png/);assert.equal((ctx.popup.match(/<img /g)||[]).length,2);assert.match(ctx.popup,/data-slide="1" aria-label="Next"/);
 pdfCtx.reportWorks=()=>[{id:1,emp:1,title:'Carousel campaign',workDate:'2026-12-23',status:'Completed',workType:'Carousel',submission:{files:[{fileId:'a',name:'one.png'},{fileId:'b',name:'two.png'},{fileId:'c',name:'three.png'}]}}];
 renderedPages.length=0;await vm.runInContext("makeMonthlyReport(monthlyReportGroups(),'2026-12')",pdfCtx);
 assert.equal(vm.runInContext('monthlyReportGroups()[0].items.length',pdfCtx),1);
@@ -272,9 +272,9 @@ assert.equal(vm.runInContext("mayManageSubmission({emp:1,submission:{}})",ctx),t
 assert.equal(vm.runInContext("mayManageSubmission({emp:2,submission:{}})",ctx),false);
 assert.match(galleryMarkup,/data-gallery-download/);assert.match(galleryMarkup,/mayManageSubmission\(t\)/);
 const downloaded=[];
-const downloadCtx=vm.createContext({task:()=>({id:1,submission:{files:[{fileId:'one',name:'slide 1.png'},{fileId:'two',name:'slide 2.jpg'}]}}),allowed:()=>true,submissionFiles:s=>s.files,submissionUrl:(t,f)=>'/api/file?subId='+f.fileId,notify:()=>{},document:{body:{appendChild(){}},createElement:()=>({click(){downloaded.push([this.href,this.download])},remove(){}})}});
-vm.runInContext(extract('function downloadGalleryWork(', 'async function approveSubmission('),downloadCtx);
-vm.runInContext('downloadGalleryWork(1)',downloadCtx);
+const downloadCtx=vm.createContext({setTimeout:f=>f(),task:()=>({id:1,submission:{files:[{fileId:'one',name:'slide 1.png'},{fileId:'two',name:'slide 2.jpg'}]}}),allowed:()=>true,submissionFiles:s=>s.files,submissionUrl:(t,f)=>'/api/file?subId='+f.fileId,notify:()=>{},document:{body:{appendChild(){}},createElement:()=>({click(){downloaded.push([this.href,this.download])},remove(){}})}});
+vm.runInContext(extract('async function downloadGalleryWork(', 'async function approveSubmission('),downloadCtx);
+await vm.runInContext('downloadGalleryWork(1)',downloadCtx);
 assert.deepEqual(downloaded,[['/api/file?subId=one','slide 1.png'],['/api/file?subId=two','slide 2.jpg']]);
 assert.match(galleryMarkup,/Download all files/);assert(!galleryMarkup.includes('Download ZIP'));
 console.log('PASS: Own-work gallery controls and separate original file downloads for multi-file submissions.');
