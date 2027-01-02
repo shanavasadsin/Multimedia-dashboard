@@ -1157,3 +1157,4 @@ button.posting-tick:hover:not(:disabled){background:var(--soft)}
 .chosen-files span{overflow-wrap:anywhere}
 .chosen-files small{color:var(--muted)}
 .chosen-files button{min-height:32px;padding:0 12px;font-size:12px}
+.submitted-file-item [data-remove-upload]{margin-left:8px}

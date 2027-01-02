@@ -132,6 +132,7 @@ assert(ctx.popup.includes('Arun')&&ctx.popup.includes('Anjali'));
 console.log('PASS: Edit work hides team, deadline and priority while preserving all other controls and employee choices.');
 
 Object.assign(ctx,{task:()=>({id:1,title:'Submitted poster',submission:{fileId:'submission/photo',name:'poster.png',type:'image/png'}}),allowed:()=>true,safeLink:v=>v||''});
+ctx.mayManageSubmission=()=>true;ctx.previewMode??=false;
 vm.runInContext(extract('function previewable(', 'function filePreview(')+extract('function submittedPreviewKind(', 'function submissionSection(')+extract('function showSubmittedPreview(', 'function showSubmission('),ctx);
 assert.match(vm.runInContext('submissionActions(task(1))',ctx),/data-work-preview="1">Preview work/);
 vm.runInContext('showSubmittedPreview(1)',ctx);
