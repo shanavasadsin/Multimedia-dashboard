@@ -814,3 +814,17 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  assert.equal(now(ok(await save({id:work.id,date:'2027-04-09'}))),'2027-04-09');assert.equal(now(ok(await save({id:work.id,date:''}))),'');assert.equal((await save({date:'soon'})).status,400);
  console.log('PASS: Work deadlines are added, changed and cleared.');
 }
+
+{
+ // Start fresh removes every work and its files, and keeps people and targets. Runs last.
+ const before=(await api(who)).data,keep=db=>[db.people,db.teams,db.resources,db.targetDefaults,db.targetMonths.map(t=>[t.emp,t.month,t.goals]),db.teamTargets.map(t=>[t.id,t.name,t.count])],upTo=Math.max(...before.db.tasks.map(t=>t.id));
+ let rev=before.revision;const clear=(user,x)=>act(user,'clearWorks',{confirm:'DELETE',upTo,...x},rev);
+ assert.equal((await clear(lead)).status,403);assert.equal((await clear(a)).status,403);assert.equal((await clear(who,{confirm:'yes'})).status,400);assert.equal((await clear(who,{upTo:0})).status,400);
+ assert.equal((await api(who)).data.db.tasks.length,before.db.tasks.length);
+ let now=before,rounds=0;while(now.db.tasks.length&&rounds<200){const r=await clear(who);assert.equal(r.status,200,JSON.stringify(r.data.error));assert(r.data.db.tasks.length<now.db.tasks.length);now=r.data;rev=now.revision;rounds++}
+ assert.equal(now.db.tasks.length,0);assert.deepEqual(keep(now.db),keep(before.db));assert(now.db.teamTargets.every(t=>t.done===0));assert(now.db.targetMonths.every(t=>!t.entries.length&&!t.submittedAt));
+ const p=now.db.people.find(p=>p.team===1),add=async()=>{const r=await act(who,'assign',{title:'Fresh',emp:p.id,teamId:1,workDate:'2027-05-01',workType:'Poster',desc:'x'},rev);assert.equal(r.status,200);rev=r.data.revision;return r.data.db.tasks};
+ const fresh=(await add())[0].id;assert(fresh>upTo,'new works never reuse an old number');
+ const r=await clear(who);assert.deepEqual(r.data.db.tasks.map(t=>t.id),[fresh],'works added later stay');
+ console.log('PASS: Starting fresh deletes all works and keeps people and targets.');
+}

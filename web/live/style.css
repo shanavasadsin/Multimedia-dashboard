@@ -1154,3 +1154,4 @@ button.posting-tick:hover:not(:disabled){background:var(--soft)}
 .badge.deadline-badge.late{background:#fbdcdf;color:#98202f}
 [data-theme="dark"] .badge.deadline-badge{background:#493819;color:#ffdf9a}
 [data-theme="dark"] .badge.deadline-badge.late{background:#54242b;color:#ffc2c9}
+.fresh-list{display:grid;gap:6px;margin:12px 0;padding-left:20px}

@@ -350,6 +350,25 @@ function setPosting(db,m,w,x){
  let link='';{try{const u=new URL(raw);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&raw.length<=2000)link=u.href}catch{}if(!link)err(400,'Enter the full post link, starting with https://')}
  posting.posted={day,by:before?.by||m.name,link};w.posting=posting;record(w,(before?'Post details changed':'Posted')+' by '+m.name);
 }
+// Start fresh: the Team Leader removes every work made so far, a group at a time so file deletion never times out.
+// Members, teams, targets, chat, elements and team sheets stay.
+function clearWorks(db,m,x,remove){
+ if(!admin(m))err(403,'Team Leader access required.');
+ if(x.confirm!=='DELETE')err(400,'Type DELETE to confirm.');
+ const upTo=Number(x.upTo);if(!Number.isSafeInteger(upTo)||upTo<1)err(400,'Refresh and try again.');
+ const gone=new Set();
+ for(const w of db.tasks){
+  if(w.id>upTo)continue;if(gone.size>=100||remove.length>=20)break;
+  gone.add(w.id);for(const f of [...referenceFiles(w),...submissionFiles(w)])if(f?.fileId)remove.push(f.fileId);
+ }
+ db.tasks=db.tasks.filter(w=>!gone.has(w.id));
+ for(const t of db.tasks)if(gone.has(t.forVideo))t.forVideo=0;
+ for(const plan of db.targetMonths){
+  const entries=(plan.entries||[]).filter(e=>db.tasks.some(w=>w.id===e.workId));
+  if(entries.length!==(plan.entries||[]).length||!db.tasks.some(w=>w.emp===plan.emp&&targetWorkMonth(w)===plan.month))delete plan.submittedAt;
+  plan.entries=entries;
+ }
+}
 async function action(env,db,m,kind,x,file,created,remove){
  if(kind==='dailyNote'){
   const person=pBy(db,x.emp),day=x.day;
@@ -361,6 +380,7 @@ async function action(env,db,m,kind,x,file,created,remove){
   if(x.note.trim())db.dailyNotes[key]=x.note.trim();else delete db.dailyNotes[key];
   return;
  }
+ if(kind==='clearWorks')return clearWorks(db,m,x,remove);
  if(kind.startsWith('teamTarget'))return changeTeamTarget(db,m,kind,x);
  if(kind==='saveStudioSheet')return saveTeamSheet(db,m,x);
  let w=x.id?wBy(db,x.id):null;
