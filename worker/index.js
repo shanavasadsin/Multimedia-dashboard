@@ -99,7 +99,7 @@ function visibleTargets(db,m){
  function add(emp,month){let key=emp+'|'+month;if(!validMonth(month)||keys.has(key))return;keys.add(key);let plan=targetPlan(db,emp,month);if(plan)plans.push({...plan,month,entries:[]})}
  for(let emp of ids)add(emp,current);
  for(let w of db.tasks)if(ids.has(w.emp)&&w.status==='Completed')add(w.emp,targetWorkMonth(w));
- return {targetDefaults:db.targetDefaults.filter(t=>ids.has(t.emp)),targetMonths:plans.map(t=>({...t,entries:admin(m)||m.emp===t.emp?t.entries:[],progress:targetProgress(db,t)}))}
+ return {targetDefaults:db.targetDefaults.filter(t=>ids.has(t.emp)),targetMonths:plans.map(t=>({...t,entries:admin(m)||m.emp===t.emp?t.entries:[],ownWorks:[...new Set((t.entries||[]).filter(e=>e.kind.startsWith('Own Concept')).map(e=>e.workId))],progress:targetProgress(db,t)}))}
 }
 function configureTarget(db,m,x){
  if(!admin(m))err(403,'Only the Team Leader can set monthly targets.');

@@ -626,3 +626,14 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  ok(await act('thumb@example.com','extraWork',{title:'Extra cover',workDate:month+'-02',workType:'Thumbnail'},rev));
  console.log('PASS: Thumbnail work type, extra work and monthly target.');
 }
+{
+ // Reports read which works were submitted as own concept, including for the team incharge.
+ let rev=(await api(who)).data.revision;const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.data.error));rev=r.data.revision;return r.data.db};
+ let db=ok(await act(who,'person',{name:'Own One',teamIds:[1],email:'own@example.com'},rev));const emp=db.people.at(-1).id,month='2027-04';
+ ok(await act(who,'configureTarget',{emp,month,unit:'works',goals:[{kind:'Own Concept Poster',count:1}]},rev));
+ db=ok(await act(who,'assign',{title:'Own idea',emp,teamId:1,workDate:month+'-01',workType:'Poster',desc:'x'},rev));const id=db.tasks.at(-1).id;
+ ok(await act('own@example.com','submit',{id,link:'https://example.com/o'},rev));
+ ok(await act('own@example.com','submitTarget',{month,entries:[{workId:id,fileId:'',kind:'Own Concept Poster'}]},rev));
+ for(const email of [who,lead,'own@example.com']){const plan=(await api(email)).data.db.targetMonths.find(t=>t.emp===emp&&t.month===month);assert.deepEqual(plan.ownWorks,[id],email)}
+ console.log('PASS: Own concept works are available to reports.');
+}
