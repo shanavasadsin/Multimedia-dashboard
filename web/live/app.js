@@ -184,34 +184,42 @@ function sendPart(url,file,start,end,onProgress,cancelled){return new Promise(re
 })}
 async function directRequest(body){
  const r=await fetch('/api/portable/direct',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),v=await r.json();
- if(!r.ok)throw Object.assign(Error(v.error||'Upload failed. Please retry.'),{shown:r.status<500||r.status===501||r.status===507});
+ if(!r.ok)throw Object.assign(Error(v.error||'Upload failed. Please retry.'),{status:r.status,shown:r.status<500||r.status===501||r.status===507});
  return v;
 }
+// Returns the save response, null when stopped, or 'fallback' when a small upload should go through our server instead.
 async function submitLarge(payload,files){
- const inModal=modal.open,cancelled=()=>inModal&&!modal.open,total=files.reduce((n,f)=>n+f.size,0),uploads=[];
+ const inModal=modal.open,total=files.reduce((n,f)=>n+f.size,0),small=total<=partUpload,uploads=[],sent=files.map(()=>0);
+ let failed=null,next=0;
+ const closed=()=>inModal&&!modal.open,stopped=()=>closed()||!!failed;
+ const show=(i,bytes)=>{sent[i]=bytes;if(!stopped())uploadProgress('Uploading '+Math.min(99,Math.floor(sent.reduce((a,b)=>a+b,0)/total*100))+'%')};
  const warn=e=>{e.preventDefault();e.returnValue=''};
+ async function uploadOne(i){
+  const file=files[i],{uploadId,url}=await directRequest({name:file.name,size:file.size});
+  let offset=0,failures=0;
+  while(offset<file.size&&!stopped()){
+   const end=Math.min(offset+16*1024*1024,file.size),status=await sendPart(url,file,offset,end,bytes=>show(i,bytes),stopped);
+   if(stopped())return;
+   if(status===200||status===201)offset=file.size;
+   else if(status===308){offset=end;failures=0}
+   else{
+    // Lost connection: ask how much arrived and carry on from there.
+    if(++failures>(small?2:6))throw Object.assign(Error('Upload failed. Check your connection, or share a work link instead.'),{shown:true});
+    uploadProgress('Reconnecting…');await pause(1000*2**(failures-1));
+    try{const saved=(await directRequest({uploadId})).offset;if(saved>offset)failures=0;offset=saved}catch(e){if(e.shown)throw e}
+   }
+  }
+  uploads[i]={uploadId,type:file.type};
+ }
+ async function worker(){while(next<files.length&&!stopped())try{await uploadOne(next++)}catch(e){failed??=e}}
  window.addEventListener('beforeunload',warn);
  try{
-  let before=0;
-  for(const file of files){
-   const show=sent=>uploadProgress('Uploading '+Math.min(99,Math.floor((before+sent)/total*100))+'%');
-   show(0);
-   const {uploadId,url}=await directRequest({name:file.name,size:file.size});
-   let offset=0,failures=0;
-   while(offset<file.size){
-    if(cancelled()){notify('Upload cancelled');return null}
-    const end=Math.min(offset+16*1024*1024,file.size),status=await sendPart(url,file,offset,end,show,cancelled);
-    if(cancelled())continue;
-    if(status===200||status===201)offset=file.size;
-    else if(status===308){offset=end;failures=0}
-    else{
-     // Lost connection: ask how much arrived and carry on from there.
-     if(++failures>6)throw Object.assign(Error('Upload failed. Check your connection, or share a work link instead.'),{shown:true});
-     uploadProgress('Reconnecting…');await pause(1000*2**(failures-1));
-     try{const saved=(await directRequest({uploadId})).offset;if(saved>offset)failures=0;offset=saved}catch(e){if(e.shown)throw e}
-    }
-   }
-   uploads.push({uploadId,type:file.type});before+=file.size;
+  uploadProgress('Uploading 0%');
+  await Promise.all([worker(),worker(),worker()]);
+  if(closed()){notify('Upload cancelled');return null}
+  if(failed){
+   if(small&&failed.status!==507&&failed.status!==401&&failed.status!==403){uploadProgress('Uploading…');return 'fallback'}
+   throw failed;
   }
   uploadProgress('Saving…');
   // Others may have saved changes during a long upload, so retry on the latest version.
@@ -243,7 +251,7 @@ async function downloadLarge(url,name,size){
   setTimeout(()=>URL.revokeObjectURL(a.href),60000);notify('Download ready: '+name);
  }catch{notify('Download failed. Please retry.')}finally{savingFile=false}
 }
-async function apiAction(kind,data={},file=null){if(previewMode){notify('Preview is read-only.');return false}if(busy)return false;busy=true;try{let payload={kind,data,revision},body,headers,r,v;let files=(Array.isArray(file)?file:[file]).filter(f=>f?.size);const total=files.reduce((n,f)=>n+f.size,0),limit=kind==='assign'?maxReference:maxUpload,big=files.find(f=>f.size>limit);if(big){notify(tooLarge(big,limit));return false}const direct=total>partUpload&&['submit','editSubmission','studentOut','assign'].includes(kind);if(total>partUpload&&!direct){notify('Choose files totaling up to 20 MB.');return false}if(direct){r=await submitLarge(payload,files);if(!r)return false}else if(files.length){body=new FormData();body.append('action',JSON.stringify(payload));for(let f of files)body.append('file',f)}else{body=JSON.stringify(payload);headers={'Content-Type':'application/json'}}r??=await portableFetch('/api/action',{method:'POST',body,headers});v=await r.json();if(!r.ok){notify(v.error||'Could not save changes.');if(r.status===409){busy=false;await loadShared(true);notify('Workspace updated. Please retry your change.')}return false}acceptState(v);render();return true}catch{notify('Connection interrupted. Please retry.');return false}finally{busy=false}}
+async function apiAction(kind,data={},file=null){if(previewMode){notify('Preview is read-only.');return false}if(busy)return false;busy=true;try{let payload={kind,data,revision},body,headers,r,v;let files=(Array.isArray(file)?file:[file]).filter(f=>f?.size);const total=files.reduce((n,f)=>n+f.size,0),limit=kind==='assign'?maxReference:maxUpload,big=files.find(f=>f.size>limit);if(big){notify(tooLarge(big,limit));return false}const direct=total>=3*1024*1024&&['submit','editSubmission','studentOut','assign'].includes(kind);if(total>partUpload&&!direct){notify('Choose files totaling up to 20 MB.');return false}if(direct){r=await submitLarge(payload,files);if(!r)return false;if(r==='fallback')r=undefined}if(!r&&files.length){body=new FormData();body.append('action',JSON.stringify(payload));for(let f of files)body.append('file',f)}else{body=JSON.stringify(payload);headers={'Content-Type':'application/json'}}r??=await portableFetch('/api/action',{method:'POST',body,headers});v=await r.json();if(!r.ok){notify(v.error||'Could not save changes.');if(r.status===409){busy=false;await loadShared(true);notify('Workspace updated. Please retry your change.')}return false}acceptState(v);render();return true}catch{notify('Connection interrupted. Please retry.');return false}finally{busy=false}}
 function notify(s,time=3200){const n=$('#toast');n.textContent=s;n.style.display='block';if(n.showPopover){n.popover='manual';if(n.matches(':popover-open'))n.hidePopover();n.showPopover()}clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.style.display='none',time)}
 function goto(p){if(p!=='Chat')chatWorkIntent=null;if(page==='Chat'){saveChatDraft();cancelChatVoice(true);}page=p;resourceQuery='';galleryMode='work';galleryType='All';galleryQuery='';galleryEmployee='All';galleryTeam='All';galleryDate='';teamId=null;personId=null;query='';statusFilter='All';teamFilter='All';workEmployeeFilter='All';render();window.scrollTo({top:0,behavior:'instant'})}
 async function updateStatus(id,status){let t=task(id);if(!allowed(t)||role.startsWith('lead:')&&!canAssign(t)||!statusChoices(t).includes(status)||status===t.status||previewMode)return false;if(await apiAction('status',{id:Number(id),status})){notify('Work marked '+status);return true}return false}
