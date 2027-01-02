@@ -24,7 +24,7 @@ assert.deepEqual(pageNames(adminNav),['Dashboard','Teams','Today Work','Chat','M
 assert.equal((adminNav.match(/class="nav-group"/g)||[]).length,4);
 assert.match(adminNav,/aria-label="Work Gallery and Elements"/);
 assert.match(adminNav,/data-page="Elements" class="active" aria-current="page"/);
-assert.deepEqual(pageNames(vm.runInContext("sidebarNavigation(true,false,'My Works')",ctx)),['Dashboard','My Works','Posting','Chat','Work Gallery','Elements','Monthly Targets','Team Target','Reports']);
+assert.deepEqual(pageNames(vm.runInContext("sidebarNavigation(true,false,'My Works')",ctx)),['Dashboard','My Works','Chat','Work Gallery','Elements','Monthly Targets','Reports']);
 assert(!vm.runInContext("sidebarNavigation(false,false,'Chat')",ctx).includes('Settings'));
 console.log('PASS: Confirmed group ordering, active Elements navigation and role-based menu restrictions.');
 
@@ -103,7 +103,7 @@ assert(!report.includes('Work activity')&&!report.includes('Submit work'));
 ctx.reportMode='monthly';report=vm.runInContext('renderReports()',ctx);assert.match(report,/Assigned works · 5/);
 console.log('PASS: My Works groups original assignment dates, newest first; reports retain daily/monthly data without activity or new submission buttons.');
 
-const employeeMenu=vm.runInContext("sidebarNavigation(true,false,'My Works')",ctx);assert.match(employeeMenu,/aria-label="My Works and Posting and Chat"/);console.log('PASS: Employee My Works and Chat grouped together in the requested order.');
+const employeeMenu=vm.runInContext("sidebarNavigation(true,false,'My Works')",ctx);assert.match(employeeMenu,/aria-label="My Works and Chat"/);console.log('PASS: Employee My Works and Chat grouped together in the requested order.');
 
 assert(!src.includes("alertPanel('Priority Works'"));assert(src.includes("'Special Day Videos':'Special Day Posters'",));console.log('PASS: Priority Works dashboard panel removed; Special Day panel remains.');
 
