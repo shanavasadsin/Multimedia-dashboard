@@ -1124,14 +1124,15 @@ form:has(#teamTargetAuto option:not([value=""]):checked) .auto-note{display:bloc
 .posting-tick input{width:17px;height:17px;margin:0;accent-color:#3f8f5c}
 .posting-tick.on{border-color:#4f9d69}
 .posting-tick.now{border-color:#d9534f}
+.posting-tick.assigned{border-color:#d99a2b}
 .posting-tick:has(input:disabled){cursor:default}
-.posting-tick:has(input:disabled):not(.on,.now){opacity:.55}
+.posting-tick:has(input:disabled):not(.on,.now,.assigned){opacity:.55}
 .posting-rows{margin-top:16px;padding-block:4px}
 .posting-row{display:flex;align-items:center;justify-content:space-between;gap:14px 24px;padding:14px 0;border-bottom:1px solid var(--line)}
 .posting-row:last-child{border-bottom:0}
 .posting-row-work{display:flex;align-items:center;gap:12px;min-width:0}
 .posting-row .posting-thumb{width:56px;height:56px;flex:none}
-.posting-steps{display:flex;align-items:center;gap:8px;flex:none}
+.posting-steps{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:none;max-width:100%}
 .posting-arrow{color:var(--muted)}
 @media(max-width:720px){.posting-board{grid-template-columns:minmax(0,1fr)}.posting-list{grid-template-columns:repeat(2,minmax(0,1fr))}.posting-row{flex-direction:column;align-items:stretch}.posting-steps{gap:4px}.posting-steps .posting-tick{flex:1 1 auto;justify-content:center;padding:0 6px;gap:5px;font-size:12px}}
 form:not(:has([name="workType"][value="Thumbnail"]:checked)) .video-pick{display:none}
