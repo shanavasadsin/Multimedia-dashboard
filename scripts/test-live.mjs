@@ -637,3 +637,28 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  for(const email of [who,lead,'own@example.com']){const plan=(await api(email)).data.db.targetMonths.find(t=>t.emp===emp&&t.month===month);assert.deepEqual(plan.ownWorks,[id],email)}
  console.log('PASS: Own concept works are available to reports.');
 }
+
+{
+ // Own concept tick: counted at once, in its own target, and falls back to Poster without one.
+ let rev=(await api(who)).data.revision;const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.data.error));rev=r.data.revision;return r.data.db};
+ const email='tick@example.com',month='2027-05',link='https://example.com/o',last=db=>db.tasks.at(-1);
+ let db=ok(await act(who,'person',{name:'Tick One',teamIds:[1,4],email},rev));const emp=db.people.at(-1).id;
+ const goals=[{kind:'Poster',count:2},{kind:'Own Concept Poster',count:2},{kind:'Own Concept Video',count:1}],plan=db=>db.targetMonths.find(t=>t.emp===emp&&t.month===month).progress,done=db=>plan(db).counts.map(g=>g.done);
+ ok(await act(who,'configureTarget',{emp,month,unit:'works',goals},rev));
+ const assign=async(x)=>{const db=ok(await act(who,'assign',{title:'W',emp,teamId:1,workDate:month+'-01',workType:'Poster',desc:'x',...x},rev));return last(db)};
+ let first=await assign({ownConcept:true});assert.equal(first.ownConcept,true);
+ assert.deepEqual(done(ok(await act(email,'submit',{id:first.id,link},rev))),[0,1,0],'a tick made when assigning is kept');
+ let second=await assign({});assert.equal(second.ownConcept,false);
+ assert.deepEqual(done(ok(await act(email,'submit',{id:second.id,link,ownConcept:true},rev))),[0,2,0]);
+ db=ok(await act(email,'editSubmission',{id:second.id,title:'W',link,ownConcept:false},rev));assert.deepEqual(done(db),[1,1,0]);
+ let slides=await assign({workType:'Carousel',ownConcept:true});assert.equal(slides.ownConcept,false);
+ let video=await assign({teamId:4,workType:'',ownConcept:true});assert.deepEqual(done(ok(await act(email,'submit',{id:video.id,link},rev))),[1,1,1]);
+ // Ticking after the work was linked by hand must not leave the target needing an update.
+ ok(await act(who,'configureTarget',{emp,month,unit:'works',goals:goals.map(g=>({...g,count:1}))},rev));
+ db=ok(await act(email,'submitTarget',{month,entries:[]},rev));assert.equal(plan(db).status,'Submitted');
+ ok(await act(who,'configureTarget',{emp,month,unit:'works',goals:[{kind:'Own Concept Poster',count:1}]},rev));
+ db=ok(await act(email,'editSubmission',{id:second.id,title:'W',link,ownConcept:true},rev));assert.deepEqual([done(db),plan(db).invalid],[[2],0]);
+ db=ok(await act(who,'configureTarget',{emp,month,unit:'works',goals:[{kind:'Poster',count:3}]},rev));assert.deepEqual(done(db),[2],'without an own concept target it counts as a poster');
+ db=ok(await act(email,'extraWork',{title:'Mine',teamId:1,workDate:month+'-02',workType:'Poster',ownConcept:true},rev));assert.equal(last(db).ownConcept,true);
+ console.log('PASS: Own concept tick on assign, upload, edit and extra work, with automatic targets.');
+}
