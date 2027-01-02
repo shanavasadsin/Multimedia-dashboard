@@ -30,7 +30,7 @@ console.log('PASS: Confirmed group ordering, active Elements navigation and role
 
 assert.match(html,/data-overview-filter="Pending"/);assert.match(html,/data-overview-filter="Completed"/);assert.match(html,/data-overview-filter="All"/);
 Object.assign(ctx,{previewMode:false,person:()=>({name:'Arun',team:1}),team:()=>({name:'Learners Studio'}),badge:s=>'<span>'+s+'</span>',canSubmit:()=>true});
-vm.runInContext(extract('function statusButton(', 'function overviewWorks(')+extract('function table(', 'function pageHead('),ctx);
+vm.runInContext(extract('function statusButton(', 'function overviewWorks(')+extract('function deadlineBadge(', 'function pageHead('),ctx);
 const workTable=vm.runInContext('table(ts)',ctx);
 assert(!workTable.includes('<th>Due date</th>')&&!workTable.includes('<th>Priority</th>'));
 assert.match(workTable,/data-label="Status"/);assert.match(workTable,/data-next-status="Pending"/);
@@ -58,7 +58,8 @@ assert.match(ctx.popup,/Assign to<select/);assert.match(ctx.popup,/name="workDat
 assert.match(ctx.popup,/Content<textarea/);assert.match(ctx.popup,/Reference URLs<textarea name="ref"/);
 assert.match(ctx.popup,/Work name<input name="title" required maxlength="150"/);
 assert.match(ctx.popup,/name="special".*Special Day Poster/);
-for(const field of ['date','priority'])assert(!ctx.popup.includes('name="'+field+'"'));
+for(const field of ['priority'])assert(!ctx.popup.includes('name="'+field+'"'));
+assert.match(ctx.popup,/Deadline \(optional\)<input name="date" type="date" value=""/);
 assert.match(ctx.popup, /name="file" type="file" multiple/);
 assert(ctx.popup.includes('Arun')&&ctx.popup.includes('Nisha'));
 console.log('PASS: New work form includes separate work name, employee, team, work date, content and reference URLs.');
@@ -126,10 +127,10 @@ console.log('PASS: New work counts, dashboard notification, and read-only previe
 Object.assign(ctx,{previewMode:false,canAssign:()=>true,task:()=>({...sampleBrief,emp:1,date:'2026-12-24',priority:'High'}),people:()=>[{id:1,name:'Arun',team:1},{id:3,name:'Anjali',team:2}],personId:null,activeDepartment:'design',options:items=>items.map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('')});
 vm.runInContext('editAssignment(1)',ctx);
 assert.match(ctx.popup,/Edit work/);
-for(const field of ['team','date','priority'])assert(!ctx.popup.includes('name="'+field+'"'));
-for(const field of ['title','emp','special','desc','ref','workType','workDate'])assert(ctx.popup.includes('name="'+field+'"'));
+for(const field of ['team','priority'])assert(!ctx.popup.includes('name="'+field+'"'));
+for(const field of ['title','emp','special','desc','ref','workType','workDate','date'])assert(ctx.popup.includes('name="'+field+'"'));
 assert(ctx.popup.includes('Arun')&&ctx.popup.includes('Anjali'));
-console.log('PASS: Edit work hides team, deadline and priority while preserving all other controls and employee choices.');
+console.log('PASS: Edit work hides team and priority while preserving all other controls and employee choices.');
 
 Object.assign(ctx,{task:()=>({id:1,title:'Submitted poster',submission:{fileId:'submission/photo',name:'poster.png',type:'image/png'}}),allowed:()=>true,safeLink:v=>v||''});
 ctx.mayManageSubmission=()=>true;ctx.previewMode??=false;

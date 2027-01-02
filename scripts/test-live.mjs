@@ -805,3 +805,12 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  assert.equal(linkOf(ok(await choose(other,0)),other),undefined);
  console.log('PASS: Posting ticks follow the poster and video steps.');
 }
+
+{
+ // A deadline is optional and can be added, changed and cleared.
+ let rev=(await api(who)).data.revision;const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.data.error));rev=r.data.revision;return r.data.db},p=(await api(who)).data.db.people.find(p=>p.team===1);
+ const save=x=>act(who,'assign',{title:'Due',emp:p.id,teamId:1,workDate:'2027-04-02',workType:'Poster',desc:'x',...x},rev);
+ const work=ok(await save({date:'2027-04-05'})).tasks.at(-1);assert.equal(work.date,'2027-04-05');const now=db=>db.tasks.find(w=>w.id===work.id).date;
+ assert.equal(now(ok(await save({id:work.id,date:'2027-04-09'}))),'2027-04-09');assert.equal(now(ok(await save({id:work.id,date:''}))),'');assert.equal((await save({date:'soon'})).status,400);
+ console.log('PASS: Work deadlines are added, changed and cleared.');
+}

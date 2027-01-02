@@ -1158,3 +1158,7 @@ button.posting-tick:hover:not(:disabled){background:var(--soft)}
 .chosen-files small{color:var(--muted)}
 .chosen-files button{min-height:32px;padding:0 12px;font-size:12px}
 .submitted-file-item [data-remove-upload]{margin-left:8px}
+.badge.deadline-badge{background:#fdeccb;color:#744c00}
+.badge.deadline-badge.late{background:#fbdcdf;color:#98202f}
+[data-theme="dark"] .badge.deadline-badge{background:#493819;color:#ffdf9a}
+[data-theme="dark"] .badge.deadline-badge.late{background:#54242b;color:#ffc2c9}
