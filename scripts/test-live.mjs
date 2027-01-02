@@ -662,3 +662,28 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  db=ok(await act(email,'extraWork',{title:'Mine',teamId:1,workDate:month+'-02',workType:'Poster',ownConcept:true},rev));assert.equal(last(db).ownConcept,true);
  console.log('PASS: Own concept tick on assign, upload, edit and extra work, with automatic targets.');
 }
+
+{
+ // Viewing My Works clears several new works at once, only for their owner; submitting clears them too.
+ let rev=(await api(who)).data.revision;const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.data.error));rev=r.data.revision;return r.data.db};
+ const email='seen@example.com';let db=ok(await act(who,'person',{name:'Seen One',teamIds:[1],email},rev));const emp=db.people.at(-1).id,ids=[];
+ for(let i=0;i<3;i++){db=ok(await act(who,'assign',{title:'N'+i,emp,teamId:1,workDate:'2027-06-01',workType:'Poster',desc:'x'},rev));ids.push(db.tasks.at(-1).id)}
+ const fresh=db=>db.tasks.filter(t=>t.emp===emp&&t.unseen).map(t=>t.id);assert.deepEqual(fresh(db),ids);
+ assert.deepEqual(fresh(ok(await act(who,'submit',{id:ids[0],link:'https://example.com/n'},rev))),ids.slice(1));
+ assert.equal((await act(who,'seenAll',{ids},rev)).status,403);
+ ok(await act(a,'seenAll',{ids},rev));assert.deepEqual(fresh((await api(who)).data.db),ids.slice(1),'another member cannot clear them');
+ assert.deepEqual(fresh(ok(await act(email,'seenAll',{ids:[ids[1]]},rev))),[ids[2]]);
+ assert.deepEqual(fresh(ok(await act(email,'seenAll',{ids},rev))),[]);
+
+ // Read positions are kept per person and never move back or past what has arrived.
+ const source=fs.readFileSync('portable/firestore.js','utf8'),me=(await chatDir(a)).data,key='k',thread='t',inboxData={t:{total:9,sent:{k:2},read:{}}};
+ const store={runTransaction:fn=>fn({get:async()=>({data:()=>inboxData}),set:(_,v)=>Object.assign(inboxData.t.read,v.t.read)})};
+ const read=Function('db','inbox','return ({'+source.slice(source.indexOf('async chatRead('),source.indexOf('async chatMessage('))+'}).chatRead')(store,{});
+ await read(thread,key,3);assert.equal(inboxData.t.read.k,3);await read(thread,key,1);assert.equal(inboxData.t.read.k,3);await read(thread,key,99);assert.equal(inboxData.t.read.k,7);await read('none',key,1);
+ const contact=me.personal[0].thread,calls=[];const post=(user,body)=>api(user,'/api/chat?department=design','POST',JSON.stringify(body),'application/json');
+ env.DB.chatRead=async(...x)=>calls.push(x);
+ assert.equal((await post(a,{action:'read',thread:contact,incoming:4})).status,200);assert.deepEqual([calls[0][0],calls[0][2]],[contact,4]);
+ assert.equal((await post(a,{action:'read',thread:contact,incoming:0})).status,400);assert.equal((await post('seen@example.com',{action:'read',thread:contact,incoming:4})).status,403);assert.equal(calls.length,1);
+ delete env.DB.chatRead;
+ console.log('PASS: New works clear when viewed or submitted, and chat read positions are shared safely.');
+}

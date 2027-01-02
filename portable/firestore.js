@@ -52,6 +52,15 @@ export function workspaceStore(db) {
     await ref.create({name,members,created:new Date().toISOString()});
     return ref.id;
   },
+  // Read position per person, so opening a chat on one device clears it on all of them.
+  async chatRead(thread,actor,count){
+    return db.runTransaction(async tx=>{
+      const last=(await tx.get(inbox)).data()?.[thread];
+      const value=Math.min(count,(last?.total||0)-(last?.sent?.[actor]||0));
+      if(!last||value<=(last.read?.[actor]||0))return;
+      tx.set(inbox,{[thread]:{read:{[actor]:value}}},{merge:true});
+    });
+  },
   async chatMessage(thread,id){
     return (await messages(thread).doc(String(id)).get()).data();
   },async chatAction(thread,id,actor,action,value){
