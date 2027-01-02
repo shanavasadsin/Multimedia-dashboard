@@ -1102,3 +1102,9 @@ form:has(#teamTargetAuto option:not([value=""]):checked) .auto-note{display:bloc
 .target-work-name{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
 .target-work-name small{color:var(--muted);font-size:12px}
 #targetWorkSearch{width:100%;margin-top:8px}
+.target-linked{max-height:60vh;overflow:auto;margin-top:12px;display:grid;gap:18px}
+.target-linked h3{display:flex;justify-content:space-between;gap:12px;margin:0;padding-bottom:8px;border-bottom:1px solid var(--line);font-size:15px;overflow-wrap:anywhere}
+.target-linked h3 span{white-space:nowrap}
+.target-linked .target-work-row{grid-template-columns:48px minmax(0,1fr) auto;width:100%;text-align:left;cursor:default;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;font-weight:400}
+.target-linked button.target-work-row{cursor:pointer}
+.target-linked button.target-work-row:hover{background:var(--soft)}
