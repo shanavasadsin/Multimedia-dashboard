@@ -20,11 +20,11 @@ const sidebarSource=extract('function sidebarNavigation(', 'function render(){')
 vm.runInContext(iconsSource+'\nconst esc=s=>s;\n'+sidebarSource,ctx);
 const adminNav=vm.runInContext("sidebarNavigation(false,true,'Elements')",ctx);
 const pageNames=html=>Array.from(html.matchAll(/data-page="([^"]+)"/g),m=>m[1]);
-assert.deepEqual(pageNames(adminNav),['Dashboard','Teams','Today Work','Chat','Members','All Works','Work Gallery','Elements','Monthly Targets','Team Target','Reports','Settings']);
+assert.deepEqual(pageNames(adminNav),['Dashboard','Teams','Today Work','Chat','Members','All Works','Work Gallery','Elements','Monthly Targets','Team Target','Posting','Reports','Settings']);
 assert.equal((adminNav.match(/class="nav-group"/g)||[]).length,4);
 assert.match(adminNav,/aria-label="Work Gallery and Elements"/);
 assert.match(adminNav,/data-page="Elements" class="active" aria-current="page"/);
-assert.deepEqual(pageNames(vm.runInContext("sidebarNavigation(true,false,'My Works')",ctx)),['Dashboard','My Works','Chat','Work Gallery','Elements','Monthly Targets','Team Target','Reports']);
+assert.deepEqual(pageNames(vm.runInContext("sidebarNavigation(true,false,'My Works')",ctx)),['Dashboard','My Works','Chat','Work Gallery','Elements','Monthly Targets','Team Target','Posting','Reports']);
 assert(!vm.runInContext("sidebarNavigation(false,false,'Chat')",ctx).includes('Settings'));
 console.log('PASS: Confirmed group ordering, active Elements navigation and role-based menu restrictions.');
 

@@ -313,6 +313,18 @@ async function addStudentOut(env,db,m,x,file,created){
  db.tasks.push({id:db.nextTask++,studentOut:true,title:batch,workType:'',workDate,emp:p.id,teamId,desc:'',date:'',priority:'Medium',special:false,ref:'',references:[],file:null,by:m.name,status:'Completed',unseen:false,created:at,history:[{text:'Student out uploaded by '+m.name,at}],
   submission:{...(files[0]||{fileId:null,name:'',type:'',size:0}),files,link:links[0]||'',links,notes:trim(x.notes,1000),author:p.name,authorId:p.id,uploadedBy:m.name,uploadedRole:m.role,team:tBy(db,teamId)?.name||'',at,state:'Awaiting review'}});
 }
+// Ticks for what happened after a work was finished. A video needs its thumbnail before it is posted.
+function setPosting(db,m,w,x){
+ if(!manager(m))err(403,'Only the Team Leader or team incharge can update posting.');
+ const video=tBy(db,workTeam(db,w))?.department==='video',done=x.done===true;
+ if(w.studentOut||w.workType==='Thumbnail'||!(x.step==='posted'||video&&x.step==='thumbnail'))err(400,'This step is not used for this work.');
+ if(w.status!=='Completed')err(400,'The work is not completed yet.');
+ const posting={...w.posting};
+ if(done&&x.step==='posted'&&video&&!posting.thumbnail)err(400,'Finish the thumbnail first.');
+ if(!!posting[x.step]===done)return;
+ if(done)posting[x.step]={day:new Date(Date.now()+19800000).toISOString().slice(0,10),by:m.name};else{delete posting[x.step];if(x.step==='thumbnail')delete posting.posted}
+ w.posting=posting;record(w,(x.step==='posted'?'Posted':'Thumbnail done')+(done?'':' removed')+' by '+m.name);
+}
 async function action(env,db,m,kind,x,file,created,remove){
  if(kind==='dailyNote'){
   const person=pBy(db,x.emp),day=x.day;
@@ -327,7 +339,7 @@ async function action(env,db,m,kind,x,file,created,remove){
  if(kind.startsWith('teamTarget'))return changeTeamTarget(db,m,kind,x);
  if(kind==='saveStudioSheet')return saveTeamSheet(db,m,x);
  let w=x.id?wBy(db,x.id):null;
- if(['seen','status','submit','approve','changes','delete','editSubmission','deleteSubmission','removeSubmissionFile'].includes(kind)&&!seesWork(db,m,w))err(404,'Work not found.');
+ if(['seen','status','submit','approve','changes','delete','editSubmission','deleteSubmission','removeSubmissionFile','posting'].includes(kind)&&!seesWork(db,m,w))err(404,'Work not found.');
  if(kind==='addHead'||kind==='removeHead'){
   if(!admin(m))err(403,'Team Head access required.');
   const email=lower(x.email),primary=lower(env.DESIGN_HUB_OWNER_EMAIL);
@@ -350,6 +362,7 @@ async function action(env,db,m,kind,x,file,created,remove){
  else if(kind==='configureTarget'){configureTarget(db,m,x)}
  else if(kind==='saveTarget'||kind==='submitTarget'){saveTargetEntries(db,m,x,kind==='submitTarget')}
  else if(kind==='seen'){if(!employee(m)||m.emp!==w.emp)err(403,'You can only mark your own work as seen.');if(w.unseen===true){w.unseen=false;w.seenAt=iso()}}
+ else if(kind==='posting')setPosting(db,m,w,x);
  else if(kind==='status'){if(!STATES.includes(x.status))err(400,'Choose Pending or Completed.');if(x.status==='Completed'&&!w.submission)err(400,'Submit the work to complete it.');if(w.status!==x.status){record(w,w.status+' → '+x.status+' by '+m.name);w.status=x.status}}
  else if(kind==='extraWork'){if(!employee(m))err(403,'Log extra work from your own My Works page.');if(x.id||x.emp!==undefined||x.team!==undefined)err(400,'Extra work is added only to your own account.');let p=pBy(db,m.emp),tid=Number(x.teamId||p.team),title=trim(x.title,150),workDate=x.workDate,workType=x.workType||'';if(!title)err(400,'Enter a work name.');if(typeof workDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(workDate)||!Number.isFinite(Date.parse(workDate+'T00:00:00Z'))||new Date(workDate+'T00:00:00Z').toISOString().slice(0,10)!==workDate)err(400,'Choose a valid work date.');if(!personTeams(p).includes(tid))err(403,'Choose your own team.');let video=tBy(db,tid)?.department==='video';if(video?workType!=='':!['Poster','Carousel','Thumbnail'].includes(workType))err(400,'Choose a valid work type.');let at=iso();db.tasks.push({id:db.nextTask++,title,workType,ownConcept:x.ownConcept===true&&ownAllowed({workType}),workDate,emp:p.id,teamId:tid,desc:trim(x.desc,4000),date:'',priority:'Medium',special:false,ref:'',references:[],file:null,by:m.name,status:'Pending',extra:true,unseen:false,created:at,history:[{text:'Extra work added by '+m.name,at}]})}
  else if(kind==='studentOut'){await addStudentOut(env,db,m,x,file,created)}

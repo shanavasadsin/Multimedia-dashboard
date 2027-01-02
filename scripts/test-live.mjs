@@ -766,3 +766,22 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  }
  console.log('PASS: Automatic team targets count completed works by type, team and month.');
 }
+
+{
+ // Posting ticks: posters go straight to Posted, videos need the thumbnail first.
+ let rev=(await api(who)).data.revision;const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.data.error));rev=r.data.revision;return r.data.db},link='https://example.com/p';
+ const teams=(await api(who)).data.db.teams,video=teams.find(t=>t.department==='video'),email='post@example.com';
+ const emp=ok(await act(who,'person',{name:'Post One',teamIds:[1,video.id],email},rev)).people.at(-1).id;
+ const add=async(teamId,x={})=>ok(await act(who,'assign',{title:'P',emp,teamId,workDate:'2027-04-02',workType:teamId===1?'Poster':'',desc:'x',...x},rev)).tasks.at(-1).id;
+ const tick=(id,step,done=true,user=who)=>act(user,'posting',{id,step,done},rev),submit=async id=>ok(await act(who,'submit',{id,link},rev)),steps=(db,id)=>Object.keys(db.tasks.find(w=>w.id===id).posting||{});
+ const poster=await add(1),clip=await add(video.id),thumb=await add(1,{workType:'Thumbnail'});
+ assert.equal((await tick(poster,'posted')).status,400,'pending work cannot be posted');
+ for(const id of [poster,clip,thumb])await submit(id);
+ assert.equal((await tick(poster,'posted',true,email)).status,403);assert.equal((await tick(poster,'thumbnail')).status,400);assert.equal((await tick(thumb,'posted')).status,400);assert.equal((await tick(poster,'other')).status,400);
+ const saved=ok(await tick(poster,'posted')).tasks.find(w=>w.id===poster).posting.posted;assert.match(saved.day,/^\d{4}-\d{2}-\d{2}$/);assert(saved.by);
+ assert.deepEqual(steps(ok(await tick(poster,'posted',false)),poster),[]);
+ assert.equal((await tick(clip,'posted')).status,400,'thumbnail comes first');
+ ok(await tick(clip,'thumbnail'));assert.deepEqual(steps(ok(await tick(clip,'posted')),clip),['thumbnail','posted']);
+ assert.deepEqual(steps(ok(await tick(clip,'thumbnail',false)),clip),[],'undoing the thumbnail undoes the post');
+ console.log('PASS: Posting ticks follow the poster and video steps.');
+}
