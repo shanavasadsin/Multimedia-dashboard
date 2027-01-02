@@ -38,6 +38,8 @@ ctx.previewMode=true;assert.match(vm.runInContext("statusButton({id:1,title:'Old
 console.log('PASS: Two-state buttons, interactive overview counts, compact work table and read-only preview.');
 Object.assign(ctx,{previewMode:false,page:'Dashboard',works:()=>ctx.ts,teamId:null,personId:null,modalHead:s=>'<h2>'+s+'</h2>',showModal:s=>{ctx.popup=s}});
 vm.runInContext(extract('function overviewWorks(', 'function stats('),ctx);
+// Helpers the works popup uses; later sections load the real ones.
+for(const [name,value] of Object.entries({assignmentDay:t=>t.workDate||'',fmt:d=>d,submissionFiles:s=>s?.files||[],previewable:()=>false,workLabel:t=>t.title}))if(vm.runInContext('typeof '+name,ctx)==='undefined')ctx[name]=value;
 vm.runInContext("showOverview('Pending')",ctx);assert.match(ctx.popup,/Pending works · 3/);assert.equal((ctx.popup.match(/class="overview-row"/g)||[]).length,3);assert(!ctx.popup.includes('data-next-status="Pending"'));
 vm.runInContext("showOverview('Completed')",ctx);assert.match(ctx.popup,/Completed works · 1/);assert.equal((ctx.popup.match(/class="overview-row"/g)||[]).length,1);assert.match(ctx.popup,/data-next-status="Pending"/);
 console.log('PASS: Pending and Completed popups show exactly the matching work rows.');

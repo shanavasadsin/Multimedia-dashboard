@@ -1073,3 +1073,8 @@ dialog:has(#newChatGroup){width:min(440px,95vw)}
 .own-check[hidden],form:has([name="workType"]:is([value="Carousel"],[value="Thumbnail"]):checked) .own-check{display:none}
 .badge.own-badge{background:#d9f0e4;color:#1d5a40}
 [data-theme="dark"] .badge.own-badge{background:#1f4636;color:#b9f0d5}
+
+button.type-card{text-align:left;color:var(--ink);white-space:normal;cursor:pointer}
+button.type-card:hover{border-color:var(--accent)}
+.overview-thumb{width:52px;height:52px;padding:0;flex:none;border-radius:10px;overflow:hidden;display:grid;place-items:center;color:var(--muted)}
+.overview-thumb img{width:100%;height:100%;object-fit:cover}
