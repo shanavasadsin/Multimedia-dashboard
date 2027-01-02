@@ -78,7 +78,7 @@ export async function submitDirect(req,env,identity,worker){
   const refused=await member(req,env,identity,worker);if(refused)return refused;
   if(!env.BUCKET.claim)return fail('Invalid upload.');
   const body=await req.json().catch(()=>({}));
-  if(!['submit','editSubmission','studentOut'].includes(body.action?.kind))return fail('Invalid upload.');
+  if(!['submit','editSubmission','studentOut','assign'].includes(body.action?.kind))return fail('Invalid upload.');
   let files;
   try{files=await env.BUCKET.claim(body.uploads,identity.sub)}catch(e){if(e.userMessage)return fail(e.userMessage,e.status);throw e}
   const headers=new Headers(req.headers);for(const h of ['content-length','x-hub-upload'])headers.delete(h);

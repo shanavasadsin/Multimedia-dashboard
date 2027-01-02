@@ -57,6 +57,16 @@ const form=new FormData();form.append('action',JSON.stringify({kind:'editSubmiss
 const {'content-type':_,...plain}=headers();
 let edited=await worker.fetch(new Request(origin+'/api/action',{method:'POST',headers:plain,body:form}),env);assert.equal(edited.status,200,await edited.clone().text());assert.equal(google.files.size,2);
 assert.equal((await worker.fetch(post('/api/action',{kind:'deleteSubmission',revision:row.revision,data:{id:1}}),env)).status,200);assert.equal(google.files.size,0);
+// Reference files on an assignment use the same route, up to 100 MB each.
+const ref=await (await direct({name:'brief.psd',size})).json();push(ref.url,0,size);
+const assign={id:3,title:'With reference',emp:JSON.parse(row.data).tasks.find(t=>t.id===3).emp};
+let assigned=await submit('assign',assign,[{uploadId:ref.uploadId,type:''}]);assert.equal(assigned.status,200,await assigned.clone().text());
+const reference=(await assigned.json()).db.tasks.find(t=>t.id===3).references[0];assert.equal(reference.name,'brief.psd');
+assert.equal((await worker.fetch(new Request(origin+'/api/file?id=3&kind=reference&refId='+encodeURIComponent(reference.fileId),{headers:{...headers(),range:'bytes=0-'}}),env)).status,206);
+const over={...env,DIRECT_FILES:[{direct:'x',name:'o',type:'',size:101*MB}]};
+assert.equal((await worker.fetch(post('/api/action',{kind:'assign',revision:row.revision,data:assign}),over)).status,400);
+assert.equal((await submit('assign',{...assign,removeReferences:[reference.fileId]},[{uploadId:ref.uploadId}])).status,400);
+assert.equal((await worker.fetch(post('/api/action',{kind:'assign',revision:row.revision,data:{...assign,removeReferences:[reference.fileId]}}),env)).status,200);assert.equal(google.files.size,0);
 // Uploads never submitted are cleared after a day; submitted ones are never touched.
 const left=await (await direct({name:'left.psd',size})).json();push(left.url,0,size);
 const kept=await (await direct({name:'kept.psd',size})).json();push(kept.url,0,size);
