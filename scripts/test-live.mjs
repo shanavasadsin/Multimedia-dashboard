@@ -773,7 +773,7 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  const teams=(await api(who)).data.db.teams,video=teams.find(t=>t.department==='video'),email='post@example.com';
  const emp=ok(await act(who,'person',{name:'Post One',teamIds:[1,video.id],email},rev)).people.at(-1).id;
  const add=async(teamId,x={})=>ok(await act(who,'assign',{title:'P',emp,teamId,workDate:'2027-04-02',workType:teamId===1?'Poster':'',desc:'x',...x},rev)).tasks.at(-1).id;
- const tick=(id,step,done=true,user=who)=>act(user,'posting',{id,step,done},rev),submit=async id=>ok(await act(who,'submit',{id,link},rev)),steps=(db,id)=>Object.keys(db.tasks.find(w=>w.id===id).posting||{});
+ const tick=(id,step,done=true,user=who)=>act(user,'posting',{id,step,done,link},rev),submit=async id=>ok(await act(who,'submit',{id,link},rev)),steps=(db,id)=>Object.keys(db.tasks.find(w=>w.id===id).posting||{});
  const poster=await add(1),clip=await add(video.id),thumb=await add(1,{workType:'Thumbnail'});
  assert.equal((await tick(poster,'posted')).status,400,'pending work cannot be posted');
  for(const id of [poster,clip,thumb])await submit(id);
@@ -781,10 +781,10 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  const saved=ok(await tick(poster,'posted')).tasks.find(w=>w.id===poster).posting.posted;assert.match(saved.day,/^\d{4}-\d{2}-\d{2}$/);assert(saved.by);
  assert.deepEqual(steps(ok(await tick(poster,'posted',false)),poster),[]);
  const post=(id,x)=>act(who,'posting',{id,step:'posted',done:true,...x},rev),posted=db=>db.tasks.find(w=>w.id===clip).posting.posted;
- for(const bad of [{link:'instagram'},{link:'javascript:alert(1)'},{day:'2026-02-31'},{day:'2999-01-01'}])assert.equal((await post(clip,bad)).status,400);
+ for(const bad of [{},{link:''},{link:'instagram'},{link:'javascript:alert(1)'},{day:'2026-02-31'},{day:'2999-01-01'}])assert.equal((await post(clip,bad)).status,400);
  let info=posted(ok(await post(clip,{link:' https://www.instagram.com/p/abc/ ',day:'2026-05-04'})));assert.deepEqual([info.link,info.day],['https://www.instagram.com/p/abc/','2026-05-04']);
  info=posted(ok(await post(clip,{})));assert.deepEqual([info.link,info.day],['https://www.instagram.com/p/abc/','2026-05-04'],'details stay unless changed');
- assert.equal(posted(ok(await post(clip,{link:''}))).link,'');
+ assert.equal((await post(clip,{link:''})).status,400,'a posted work keeps a link');
 
 
  // A thumbnail work names its video and finishes that step when it is submitted.

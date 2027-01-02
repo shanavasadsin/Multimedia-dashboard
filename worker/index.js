@@ -337,7 +337,7 @@ function setVideoThumbnail(db,m,w,x){
  if(w.posting)delete w.posting.thumbnail;
  record(w,(work?'Thumbnail selected: '+work.title:'Thumbnail removed')+' by '+m.name);
 }
-// Marks a finished work as posted, with the day and, when known, the link of the post.
+// Marks a finished work as posted, with the day and the link of the post.
 function setPosting(db,m,w,x){
  if(!manager(m))err(403,'Only the Team Leader or team incharge can update posting.');
  if(w.studentOut||w.workType==='Thumbnail'||x.step!=='posted')err(400,'This step is not used for this work.');
@@ -346,7 +346,8 @@ function setPosting(db,m,w,x){
  if(x.done!==true){if(!before)return;delete posting.posted;w.posting=posting;record(w,'Posted removed by '+m.name);return}
  const today=new Date(Date.now()+19800000).toISOString().slice(0,10),day=x.day||before?.day||today,raw=x.link===undefined?before?.link||'':String(x.link||'').trim();
  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day||day>today)err(400,'Choose the day it was posted.');
- let link='';if(raw){try{const u=new URL(raw);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&raw.length<=2000)link=u.href}catch{}if(!link)err(400,'Enter the full post link, starting with https://')}
+ if(!raw)err(400,'Add the post link first.');
+ let link='';{try{const u=new URL(raw);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&raw.length<=2000)link=u.href}catch{}if(!link)err(400,'Enter the full post link, starting with https://')}
  posting.posted={day,by:before?.by||m.name,link};w.posting=posting;record(w,(before?'Post details changed':'Posted')+' by '+m.name);
 }
 async function action(env,db,m,kind,x,file,created,remove){
