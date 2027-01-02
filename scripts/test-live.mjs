@@ -828,3 +828,21 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  const r=await clear(who);assert.deepEqual(r.data.db.tasks.map(t=>t.id),[fresh],'works added later stay');
  console.log('PASS: Starting fresh deletes all works and keeps people and targets.');
 }
+
+{
+ // Pages open fast: versioned files are kept by the browser, unchanged state is not sent again, previews are cached.
+ const get=async(path,user=who)=>worker.fetch(req(user,path),env),html=await (await get('/')).text(),version=html.match(/app\.js\?v=(\w+)"/)[1];assert(html.includes('style.css?v='+version));
+ assert.match((await get('/app.js?v='+version)).headers.get('cache-control'),/immutable/);assert.match((await get('/employee/style.css?v='+version)).headers.get('cache-control'),/immutable/);
+ for(const path of ['/app.js','/app.js?v=old'])assert.equal((await get(path)).headers.get('cache-control'),'no-store');assert.equal((await get('/')).headers.get('cache-control'),'no-cache');
+ const state=await (await get('/api/state')).json();
+ assert.deepEqual(await (await get('/api/state?light=1&since='+state.revision+'&role=admin')).json(),{unchanged:true,revision:state.revision,role:'admin'});
+ for(const query of ['since='+(state.revision-1)+'&role=admin','since='+state.revision+'&role=emp:1'])assert((await (await get('/api/state?'+query)).json()).db);
+ let rev=state.revision;const p=state.db.people.find(p=>p.team===1),file=new File([Uint8Array.from([137,80,78,71,13,10,26,10])],'c.png',{type:'image/png'});
+ let r=await act(who,'assign',{title:'Cache',emp:p.id,teamId:1,workDate:'2027-05-02',workType:'Poster',desc:'x'},rev);const id=r.data.db.tasks.at(-1).id;r=await act(who,'submit',{id},r.data.revision,file);
+ const f=r.data.db.tasks.find(w=>w.id===id).submission.files[0].fileId,url='/api/file?id='+id+'&kind=submission&subId='+encodeURIComponent(f);
+ const view=await get(url+'&preview=1&thumb=1');assert.equal(view.status,200);assert.match(view.headers.get('cache-control'),/^private, max-age/);assert.equal(view.headers.get('vary'),'Cookie');
+ assert.equal((await get(url)).headers.get('cache-control'),'private, no-store');assert.equal((await get(url+'&preview=1&thumb=1','stranger@example.com')).status,403);
+ const plain=env.BUCKET.thumb;env.BUCKET.thumb=async()=>Buffer.from('small');const small=await get(url+'&preview=1&thumb=1');assert.equal(small.headers.get('content-type'),'image/webp');assert.equal(await small.text(),'small');
+ env.BUCKET.thumb=async()=>{throw Error('no')};assert.equal((await get(url+'&preview=1&thumb=1')).headers.get('content-type'),'image/png','the original is used when a small copy fails');env.BUCKET.thumb=plain;
+ console.log('PASS: Cached files, unchanged state and picture previews.');
+}

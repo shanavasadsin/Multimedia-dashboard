@@ -38,13 +38,15 @@ export function makeHandler(config=process.env,envFactory=createEnv){
       const identity=session(config,req);
       if(!identity && url.pathname==='/api/state')return Response.json({error:'Sign in to access Multimedia Hub.'},{status:401});
       const services=firebase?firebaseEnv(config):envFactory(config);
-      const drive=firebase&&!b2&&identity&&(/^\/api\//.test(url.pathname)||url.pathname.endsWith('/style.css'))?await driveBucket(config,services.storageDb):null;
+      // The regular state check skips Google Drive, which only Settings needs.
+      const light=url.pathname==='/api/state'&&url.searchParams.get('light')==='1';
+      const drive=firebase&&!b2&&identity&&!light&&(/^\/api\//.test(url.pathname)||url.pathname.endsWith('/style.css'))?await driveBucket(config,services.storageDb):null;
       const storageEnabled=legacyStorage||!!drive;
       if(firebase&&!b2&&identity&&url.pathname==='/api/state'){
         const response=await worker.fetch(req,services);
         if(!response.ok)return response;
         const state=await response.json();
-        if(state.role==='admin'){
+        if(state.role==='admin'&&!light){
           state.drive=drive?{email:drive.email,...await drive.usage().catch(()=>({error:true}))}:{};
         }
         return Response.json(state,{headers:{'Cache-Control':'no-store'}});
@@ -57,7 +59,7 @@ export function makeHandler(config=process.env,envFactory=createEnv){
           const response=await worker.fetch(req,env);
           if(!response.ok)return response;
           const state=await response.json();
-          if(state.role==='admin')state.storageUsed=await env.BUCKET.usage().catch(()=>null);
+          if(state.role==='admin'&&!light)state.storageUsed=await env.BUCKET.usage().catch(()=>null);
           return Response.json(state,{headers:{'Cache-Control':'no-store'}});
         }
       }
@@ -78,7 +80,8 @@ export function makeHandler(config=process.env,envFactory=createEnv){
         }
         if(path==='/style.css'||path==='/employee/style.css'){
           const css=await worker.fetch(req,env);
-          return new Response(await css.text()+linksOnlyCSS,{headers:css.headers,status:css.status});
+          const plain=new Headers(css.headers);plain.set('Cache-Control','no-store');
+          return new Response(await css.text()+linksOnlyCSS,{headers:plain,status:css.status});
         }
       }
       if(url.pathname==='/api/portable/chunk')return await uploadRoute(req,env,identity,worker);

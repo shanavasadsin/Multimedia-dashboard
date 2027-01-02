@@ -150,6 +150,17 @@ export async function driveBucket(config,db){
   try{return await call('files/'+encodeURIComponent(record.id)+'?alt=media',{headers})}
   catch(e){if(e.status===404)return null;throw e}
  },
+ // A small copy of a picture for lists, made once and kept with the file record.
+ async thumb(name){
+  const record=(await file(name).get()).data();
+  if(!record)return null;
+  if(record.thumb)return Buffer.from(record.thumb);
+  const original=Buffer.from(await (await call('files/'+encodeURIComponent(record.id)+'?alt=media')).arrayBuffer());
+  const {default:sharp}=await import('sharp');
+  const small=await sharp(original).rotate().resize({width:800,height:800,fit:'inside',withoutEnlargement:true}).webp({quality:74}).toBuffer();
+  await file(name).update({thumb:small}).catch(()=>{});
+  return small;
+ },
  async delete(name){
   const snapshot=await file(name).get();
   if(!snapshot.exists)return;
