@@ -318,7 +318,7 @@ function videoThumbnail(db,w){const list=db.tasks.filter(t=>t.forVideo===w.id&&t
 // Members see only their own works, so the other side of the link travels with the work.
 function withVideoLink(db,w){
  if(w.workType==='Thumbnail'){const video=w.forVideo&&wBy(db,w.forVideo);return video?{...w,forVideoTitle:video.title}:w}
- const t=videoThumbnail(db,w);return t?{...w,thumbnailWork:{id:t.id,status:t.status,name:pBy(db,t.emp)?.name||''}}:w;
+ const t=videoThumbnail(db,w);return t?{...w,thumbnailWork:{id:t.id,status:t.status,name:pBy(db,t.emp)?.name||'',assigned:t.created||'',at:t.submission?.at||''}}:w;
 }
 function chosenVideo(db,w,x,workType){
  if(workType!=='Thumbnail')return 0;
