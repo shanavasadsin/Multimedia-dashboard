@@ -1111,7 +1111,7 @@ form:has(#teamTargetAuto option:not([value=""]):checked) .auto-note{display:bloc
 .team-page-target{margin:20px 0}
 .team-page-target .target-counts{grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))}
 .posting-path{margin:14px 0 0}
-.posting-board{display:grid;grid-template-columns:repeat(4,minmax(210px,1fr));gap:14px;margin-top:16px;overflow-x:auto;align-items:start}
+.posting-board{display:grid;grid-template-columns:repeat(3,minmax(210px,1fr));gap:14px;margin-top:16px;overflow-x:auto;align-items:start}
 .posting-board.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .posting-column{min-width:0;padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--soft)}
 .posting-column h2{display:flex;justify-content:space-between;margin:0 0 12px;font-size:15px}
@@ -1132,4 +1132,4 @@ form:has(#teamTargetAuto option:not([value=""]):checked) .auto-note{display:bloc
 .posting-tick input{width:17px;height:17px;margin:0;accent-color:#3f8f5c}
 .posting-tick.on{border-color:#4f9d69}
 .posting-tick:has(input:disabled){opacity:.6;cursor:default}
-@media(max-width:720px){.posting-board{grid-template-columns:repeat(4,78vw)}.posting-board.two{grid-template-columns:minmax(0,1fr)}.posting-board.two .posting-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.posting-board{grid-template-columns:repeat(3,78vw)}.posting-board.two{grid-template-columns:minmax(0,1fr)}.posting-board.two .posting-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
