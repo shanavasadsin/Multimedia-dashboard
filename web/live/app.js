@@ -2034,6 +2034,16 @@ document.addEventListener('change',e=>{
  const files=[...input.files],big=files.find(f=>f.size>limit);
  note.classList.toggle('over',!!big);
  note.textContent=big?tooLarge(big,limit):files.length?files.length+(files.length===1?' file · ':' files · ')+fileSizeLabel(files.reduce((n,f)=>n+f.size,0)):'';
+ // Each chosen file can be taken out again before saving.
+ const label=input.closest('label')||input;let list=label.nextElementSibling;
+ if(!list?.classList.contains('chosen-files')){list=document.createElement('div');list.className='chosen-files';label.after(list)}
+ list.innerHTML=files.map((f,i)=>'<div><span>'+esc(f.name)+'</span><small>'+fileSizeLabel(f.size)+'</small><button type="button" data-remove-chosen="'+i+'" aria-label="Remove '+esc(f.name)+'">Remove</button></div>').join('');
+});
+document.addEventListener('click',e=>{
+ const b=e.target.closest?.('[data-remove-chosen]');if(!b)return;
+ const list=b.closest('.chosen-files'),label=list.previousElementSibling,input=label.matches('input')?label:label.querySelector('input[type=file]'),rest=new DataTransfer();
+ [...input.files].forEach((f,i)=>{if(i!==Number(b.dataset.removeChosen))rest.items.add(f)});
+ input.files=rest.files;input.dispatchEvent(new Event('change',{bubbles:true}));input.focus();
 });
 
 const slideList=()=>modal.open?modal.querySelector('.slides .submitted-file-list'):null;
