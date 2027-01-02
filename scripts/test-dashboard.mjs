@@ -52,6 +52,7 @@ vm.runInContext('showSubmission(1)',ctx);assert.match(ctx.popup,/Submission form
 console.log('PASS: Minimal work content popup and independent submission dialog.');
 Object.assign(ctx,{relative:()=> '2026-12-23',activeDepartment:'design',task:()=>undefined,canAssign:()=>true,people:()=>[{id:1,name:'Arun',team:1},{id:2,name:'Nisha',team:2}],teams:()=>[{id:1,name:'Learners Studio'},{id:2,name:'Brand Studio'}],options:(items)=>items.map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('')});
 vm.runInContext(extract('function combinedTypeFields(', 'function detail(id)'),ctx);
+vm.runInContext("globalThis.allDb??={teams:[],teamTargets:[]};globalThis.isEmployee??=()=>false",ctx);
 vm.runInContext('assign()',ctx);
 assert.match(ctx.popup,/Assign to<select/);assert.match(ctx.popup,/name="workDate" type="date" required value="2026-12-23"/);assert.match(ctx.popup,/Team<select/);
 assert.match(ctx.popup,/Content<textarea/);assert.match(ctx.popup,/Reference URLs<textarea name="ref"/);

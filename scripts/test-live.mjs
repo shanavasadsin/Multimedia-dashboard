@@ -705,20 +705,19 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
 }
 
 {
- // Team targets are typed by hand; incharges change only their own team, members only see them.
+ // Each team has its own targets; incharges change only their own team, members only see them.
  let rev=(await api(who)).data.revision;const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.data.error));rev=r.data.revision;return r.data.db},month='2027-07';
  const leadId=Number((await api(lead)).data.role.slice(5)),state=(await api(who)).data.db,mine=state.teams.find(t=>t.id===leadId),other=state.teams.find(t=>t.name!==mine.name);
  const add=(user,x)=>act(user,'teamTarget',{month,name:'Reels',teamId:0,count:10,...x},rev);
  let db=ok(await add(who,{}));const all=db.teamTargets.at(-1);assert.deepEqual([all.name,all.teamId,all.count,all.done,all.canEdit],['Reels',0,10,0,true]);
- for(const bad of [{name:' '},{count:0},{count:1.5},{done:-1},{month:'2027-13'}])assert.equal((await add(who,bad)).status,400);
+ for(const bad of [{name:' '},{count:0},{count:1.5},{month:'2027-13'}])assert.equal((await add(who,bad)).status,400);
  assert.equal((await add(a,{})).status,403);assert.equal((await add(lead,{})).status,403);assert.equal((await add(lead,{teamId:other.id})).status,403);
- db=ok(await add(lead,{name:'Showcase',teamId:leadId,done:1}));const own=db.teamTargets.at(-1);assert.equal(own.team,mine.name);assert.equal(db.teamTargets.find(t=>t.id===all.id).canEdit,false);
+ db=ok(await add(lead,{name:'Showcase',teamId:leadId}));const own=db.teamTargets.at(-1);assert.equal(own.team,mine.name);assert.equal(db.teamTargets.find(t=>t.id===all.id).canEdit,false);
  db=ok(await add(who,{name:'Hidden',teamId:other.id}));const hidden=db.teamTargets.at(-1);
- ok(await act(lead,'teamTargetDone',{id:own.id,done:4},rev));
- for(const kind of ['teamTargetDone','teamTargetDelete']){assert.equal((await act(lead,kind,{id:hidden.id,done:1},rev)).status,403);assert.equal((await act(a,kind,{id:own.id,done:1},rev)).status,403)}
+ for(const kind of ['teamTargetWorks','teamTargetDelete']){assert.equal((await act(lead,kind,{id:hidden.id,works:[]},rev)).status,403);assert.equal((await act(a,kind,{id:own.id,works:[]},rev)).status,403)}
  const member=state.people.find(p=>p.email&&[p.team,...(p.teamIds||[])].every(id=>state.teams.find(t=>t.id===id)?.name===mine.name));
- const seen=(await api(member.email)).data.db.teamTargets.filter(t=>t.month===month);assert.deepEqual(seen.map(t=>[t.name,t.done,t.canEdit]),[['Reels',0,false],['Showcase',4,false]]);
- ok(await act(who,'teamTarget',{id:own.id,name:'Showcase 2',teamId:leadId,count:5,done:5},rev));
+ const seen=(await api(member.email)).data.db.teamTargets.filter(t=>t.month===month);assert.deepEqual(seen.map(t=>[t.name,t.done,t.canEdit]),[['Reels',0,false],['Showcase',0,false]]);
+ ok(await act(who,'teamTarget',{id:own.id,name:'Showcase 2',teamId:leadId,count:5},rev));
  db=ok(await act(who,'teamTargetCopy',{month:'2027-08',from:month},rev));assert.deepEqual(db.teamTargets.filter(t=>t.month==='2027-08').map(t=>[t.name,t.done]),[['Reels',0],['Showcase 2',0],['Hidden',0]]);
  assert.equal((await act(who,'teamTargetCopy',{month:'2027-08',from:month},rev)).status,400);
  db=ok(await act(who,'teamTargetDelete',{id:hidden.id},rev));assert(!db.teamTargets.some(t=>t.id===hidden.id));assert.equal(new Set(db.teamTargets.map(t=>t.id)).size,db.teamTargets.length);
@@ -730,7 +729,7 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  let rev=(await api(who)).data.revision;const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.data.error));rev=r.data.revision;return r.data.db},month='2027-09',link='https://example.com/a';
  const teams=(await api(who)).data.db.teams,one=teams.find(t=>t.id===1),two=teams.find(t=>t.name!==one.name&&t.department!=='video');
  const email='auto@example.com',emps=[];for(const [teamId,mail] of [[1,email],[two.id,'auto2@example.com']])emps.push(ok(await act(who,'person',{name:'Auto '+teamId,teamIds:[teamId],email:mail,mentor:true},rev)).people.at(-1).id);
- const target=(auto,teamId)=>act(who,'teamTarget',{month,name:auto,teamId,count:10,auto,done:7},rev);
+ const target=(auto,teamId)=>act(who,'teamTarget',{month,name:auto,teamId,count:10,auto},rev);
  for(const [auto,team] of [['Poster',1],['Poster',0],['Own Concept Poster',1],['Carousel',1],['All works',1],['Student Out',1]])ok(await target(auto,team));
  assert.equal((await target('Nonsense',1)).status,400);
  const done=db=>db.teamTargets.filter(t=>t.month===month).map(t=>t.done);
@@ -740,8 +739,8 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
  let db=await work(emps[1],two.id,{});assert.deepEqual(done(db),[4,5,1,1,6,0]);
  db=ok(await act(email,'studentOut',{batch:'1',workDate:month+'-06',link},rev));
  assert.deepEqual(done(db),[4,5,1,1,6,1],'a member sees whole-team counts');
- const id=db.teamTargets.find(t=>t.month===month).id;assert.equal((await act(who,'teamTargetDone',{id,done:9},rev)).status,400);
- db=ok(await act(who,'teamTarget',{id,name:'Poster',teamId:1,count:10,auto:'',done:2},rev));assert.equal(done(db)[0],2);
+ const id=db.teamTargets.find(t=>t.month===month).id;assert.equal((await act(who,'teamTargetWorks',{id,works:[]},rev)).status,400);
+ db=ok(await act(who,'teamTarget',{id,name:'Poster',teamId:1,count:10,auto:''},rev));assert.equal(done(db)[0],0);
  db=ok(await act(who,'teamTargetCopy',{month:'2027-10',from:month},rev));assert.equal(db.teamTargets.find(t=>t.month==='2027-10'&&t.auto==='Poster').done,1);
  {
   // Each team writes its own list of targets, saved together.
@@ -749,7 +748,21 @@ assert(!/\b(employees?|members?)\b/i.test((await ask(a,'Total members')).data.te
   let db=ok(await add(who,1,[{name:'PLACEMENT POSTERS',count:6},{name:'MONTH RECAP',count:1}]));assert.deepEqual(names(db),[['PLACEMENT POSTERS',6,0,''],['MONTH RECAP',1,0,'']]);
   assert.equal((await add(who,1,[{name:'Fine',count:1},{name:'',count:2}])).status,400);assert.equal((await add(who,1,[])).status,400);assert.equal((await add(email,1,[{name:'x',count:1}])).status,403);
   assert.equal(names((await api(who)).data.db).length,2,'a list with a mistake saves nothing');
-  const id=db.teamTargets.find(t=>t.name==='MONTH RECAP').id;db=ok(await act(who,'teamTarget',{id,teamId:1,name:'MONTH RECAP VIDEO',count:2,auto:'',done:1},rev));assert.deepEqual(names(db)[1],['MONTH RECAP VIDEO',2,1,'']);
+  const id=db.teamTargets.find(t=>t.name==='MONTH RECAP').id;db=ok(await act(who,'teamTarget',{id,teamId:1,name:'MONTH RECAP VIDEO',count:2,auto:''},rev));assert.deepEqual(names(db)[1],['MONTH RECAP VIDEO',2,0,'']);
+  // Works are put in a target from its box, or while assigning them; only completed ones count.
+  const [posters,recap]=db.teamTargets.filter(t=>t.month===month).map(t=>t.id),counts=db=>names(db).map(x=>x[2]),date=month+'-05';
+  const first=ok(await act(who,'assign',{title:'P1',emp:emps[0],teamId:1,workDate:date,workType:'Poster',desc:'x',teamTarget:posters},rev)).tasks.at(-1);assert.equal(first.teamTarget,posters);
+  assert.deepEqual(counts((await api(who)).data.db),[0,0],'a pending work waits');
+  db=ok(await act(email,'submit',{id:first.id,link},rev));assert.deepEqual(counts(db),[1,0],'submitting counts it by itself');
+  await work(emps[0],1,{workDate:date});const second=(await api(who)).data.db.tasks.at(-1).id;
+  await work(emps[1],two.id,{workDate:date});const foreign=(await api(who)).data.db.tasks.at(-1).id;
+  assert.equal((await act(who,'teamTargetWorks',{id:recap,works:[foreign]},rev)).status,400);assert.equal((await act(who,'teamTargetWorks',{id:recap,works:[999999]},rev)).status,400);assert.equal((await act(email,'teamTargetWorks',{id:recap,works:[second]},rev)).status,403);
+  assert.deepEqual(counts(ok(await act(who,'teamTargetWorks',{id:posters,works:[first.id,second]},rev))),[2,0]);
+  assert.deepEqual(counts(ok(await act(who,'teamTargetWorks',{id:recap,works:[second]},rev))),[1,1],'a work is in one target only');
+  const edit=x=>act(who,'assign',{id:first.id,title:'P1',emp:emps[0],teamId:1,workType:'Poster',desc:'x',...x},rev);
+  assert.deepEqual(counts(ok(await edit({}))),[1,1],'editing keeps the target');assert.equal((await edit({workDate:'2027-12-01',teamTarget:posters})).status,400);
+  assert.deepEqual(counts(ok(await edit({workDate:'2027-12-01'}))),[0,1],'another month leaves the target');
+  db=ok(await act(who,'teamTargetDelete',{id:recap},rev));assert.equal(db.tasks.find(w=>w.id===second).teamTarget,0);
  }
  console.log('PASS: Automatic team targets count completed works by type, team and month.');
 }
